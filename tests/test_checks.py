@@ -33,6 +33,14 @@ def ids(warnings):
 
 class DangerousRouteCheckTest(TestCase):
 
+    def test_ignores_a_regex_catch_all(self):
+        """re_path source is regex, not a path: r'^.*$' read as '/.*$' made every
+        SPA fallback a 'dangerous route' the operator was told to delete."""
+        from django.urls import re_path
+        with override_settings(ROOT_URLCONF=urlconf(re_path(r'^.*$', view))):
+            result = check_dangerous_routes(None)
+        self.assertEqual(ids(result), [])
+
     def test_flags_a_route_the_middleware_would_block(self):
         from django.urls import path
         with override_settings(ROOT_URLCONF=urlconf(path('.git/config', view))):

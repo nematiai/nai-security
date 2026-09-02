@@ -1,7 +1,8 @@
 import logging
 from django.conf import settings as django_settings
 from django.core.exceptions import ImproperlyConfigured
-from django.http import HttpResponseForbidden
+from django.db import DatabaseError
+from django.http import HttpResponse, HttpResponseForbidden
 from django.core.cache import cache
 from django.db.models import F
 
@@ -30,10 +31,16 @@ class SecurityMiddleware:
 
     def __init__(self, get_response):
         self.get_response = get_response
-        self.exempt_paths = set(
-            getattr(django_settings, 'NAI_SECURITY_EXEMPT_PATHS', self.DEFAULT_EXEMPT_PATHS)
-        )
+        configured = getattr(django_settings, 'NAI_SECURITY_EXEMPT_PATHS', self.DEFAULT_EXEMPT_PATHS)
+        # A trailing '*' exempts a prefix. Exact match alone cannot exempt a
+        # parameterized route, so '/exports/<uuid>.sql' had no way to opt out of
+        # extension blocking short of disabling the feature entirely.
+        self.exempt_paths = {p for p in configured if not p.endswith('*')}
+        self.exempt_prefixes = tuple(p[:-1] for p in configured if p.endswith('*'))
         self._validate_middleware_order()
+
+    def _is_exempt(self, path: str) -> bool:
+        return path in self.exempt_paths or path.startswith(self.exempt_prefixes)
 
     def _validate_middleware_order(self):
         """Ensure this middleware runs after AuthenticationMiddleware."""
@@ -79,7 +86,7 @@ class SecurityMiddleware:
         # probe is exempt precisely so it still answers when the database is
         # unreachable — loading settings first made every exempt path depend on
         # the very thing it is there to report on, and turned a 503 into a 500.
-        if request.path in self.exempt_paths:
+        if self._is_exempt(request.path):
             return self.get_response(request)
 
         ip_address = get_client_ip(request)
@@ -88,7 +95,14 @@ class SecurityMiddleware:
         if ip_address in ('127.0.0.1', 'localhost', '::1'):
             return self.get_response(request)
 
-        settings = SecuritySettings.get_settings()
+        # A perimeter that cannot read its own configuration must not wave
+        # traffic through. 503 says "dependency down"; the bare exception this
+        # replaces surfaced as a 500, i.e. a bug in the caller's app.
+        try:
+            settings = SecuritySettings.get_settings()
+        except DatabaseError:
+            logger.exception("SECURITY_SETTINGS_UNAVAILABLE: %s", request.path)
+            return HttpResponse("Service unavailable", status=503)
 
         # Check IP whitelist first
         if self._is_ip_whitelisted(ip_address):
@@ -124,12 +138,15 @@ class SecurityMiddleware:
             return HttpResponseForbidden("Access denied")
 
         # Check country — 'geo_block' exemption bypasses this
-        if country_code and user_exemption != 'geo_block':
+        if user_exemption != 'geo_block':
             if settings.country_whitelist_mode:
-                if not self._is_country_allowed(country_code):
+                # Fail CLOSED: an unresolvable country (no GeoIP database, or a
+                # lookup miss) is not an allowed country. Failing open here let
+                # anyone in by making the database unreadable.
+                if not country_code or not self._is_country_allowed(country_code):
                     self._log_block(ip_address, 'COUNTRY_WHITELIST_BLOCK', request, country_code, user_agent)
                     return HttpResponseForbidden("Access denied from your region")
-            elif settings.country_blocking_enabled:
+            elif country_code and settings.country_blocking_enabled:
                 if self._is_country_blocked(country_code):
                     self._log_block(ip_address, 'COUNTRY_BLOCK', request, country_code, user_agent)
                     return HttpResponseForbidden("Access denied from your region")

@@ -4,7 +4,7 @@ from django.core.cache import cache
 from django.test import TestCase
 from django.utils import timezone
 
-from nai_security.models import BlockedIP, BlockedCountry, SecurityLog, SecuritySettings
+from nai_security.models import BlockedIP, BlockedCountry, SecurityLog, SecuritySettings, WhitelistedIP
 from nai_security.services.auto_blocker import AutoBlocker
 
 
@@ -52,6 +52,20 @@ class CheckAndBlockIPTest(AutoBlockerBaseTest):
         self._create_events('6.6.6.6', 5)
         result = AutoBlocker.check_and_block_ip('6.6.6.6')
         self.assertFalse(result)
+        self.assertFalse(BlockedIP.objects.filter(ip_address='6.6.6.6').exists())
+
+    def test_reblocks_an_expired_ip(self):
+        """ip_address is unique — a second block of the same address must not raise."""
+        self._create_events('6.6.6.6', 10)
+        BlockedIP.objects.create(ip_address='6.6.6.6', is_active=False, is_auto_blocked=True)
+        self.assertTrue(AutoBlocker.check_and_block_ip('6.6.6.6'))
+        self.assertEqual(BlockedIP.objects.filter(ip_address='6.6.6.6').count(), 1)
+        self.assertTrue(BlockedIP.objects.get(ip_address='6.6.6.6').is_active)
+
+    def test_never_blocks_a_whitelisted_ip(self):
+        self._create_events('6.6.6.6', 50)
+        WhitelistedIP.objects.create(ip_address='6.6.6.6', is_active=True)
+        self.assertFalse(AutoBlocker.check_and_block_ip('6.6.6.6'))
         self.assertFalse(BlockedIP.objects.filter(ip_address='6.6.6.6').exists())
 
     def test_does_not_double_block(self):

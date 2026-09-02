@@ -157,3 +157,25 @@ class LoginSignalErrorHandlingTest(LoginSignalBaseTest):
         request = self._make_request()
         # Should not raise
         log_successful_login(sender=None, request=request, user=self.user)
+
+
+class AxesLockoutSignalTest(TestCase):
+    """django-axes can emit user_locked_out with request=None."""
+
+    def test_logs_without_a_request(self):
+        from nai_security.signals import handle_user_locked_out
+
+        handle_user_locked_out(
+            sender=None, request=None, username='someone', ip_address=None)
+
+        log = SecurityLog.objects.get(action='AXES_LOCK')
+        self.assertEqual(log.ip_address, '0.0.0.0')
+        self.assertEqual(log.user_email, 'someone')
+
+    def test_prefers_the_supplied_ip_over_the_request(self):
+        from nai_security.signals import handle_user_locked_out
+
+        handle_user_locked_out(
+            sender=None, request=None, username='someone', ip_address='203.0.113.5')
+
+        self.assertEqual(SecurityLog.objects.get(action='AXES_LOCK').ip_address, '203.0.113.5')

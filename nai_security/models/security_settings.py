@@ -140,12 +140,18 @@ class SecuritySettings(models.Model):
 
     @classmethod
     def get_settings(cls) -> 'SecuritySettings':
-        """Get or create the singleton settings instance (cached)."""
+        """Read the singleton settings instance (cached).
+
+        Read-only: this runs on every request, and a get_or_create here made the
+        hot path a WRITE — fatal on a read replica and pointless work on a cache
+        miss. An absent row yields the same defaults a freshly created one would;
+        the admin creates it on first save.
+        """
         cached = cache.get('security_settings')
         if cached:
             return cached
-        
-        settings, _ = cls.objects.get_or_create(pk=1)
+
+        settings = cls.objects.filter(pk=1).first() or cls(pk=1)
         cache.set('security_settings', settings, 300)  # Cache 5 minutes
         return settings
 

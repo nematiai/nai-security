@@ -5,6 +5,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser
 from django.core.cache import cache
 from django.core.exceptions import ImproperlyConfigured
+from django.db import DatabaseError
 from django.http import HttpResponse
 from django.test import RequestFactory, TestCase, override_settings
 from django.utils import timezone
@@ -124,6 +125,37 @@ class ExemptPathTest(SecurityMiddlewareBaseTest):
 # ------------------------------------------------------------------
 # Localhost bypass
 # ------------------------------------------------------------------
+
+@override_settings(NAI_SECURITY_EXEMPT_PATHS=['/health/', '/exports/*'])
+class ExemptPrefixTest(SecurityMiddlewareBaseTest):
+
+    def test_exact_entry_still_matches(self):
+        request = self._make_request(path='/health/')
+        self.assertEqual(self.middleware(request).status_code, 200)
+
+    def test_star_entry_exempts_a_parameterized_route(self):
+        """A dangerous suffix under an exempted prefix must not be blocked."""
+        request = self._make_request(path='/exports/9f1c.sql')
+        self.assertEqual(self.middleware(request).status_code, 200)
+
+    def test_star_entry_does_not_exempt_everything(self):
+        request = self._make_request(path='/other/9f1c.sql')
+        self.assertEqual(self.middleware(request).status_code, 403)
+
+
+class DatabaseUnavailableTest(SecurityMiddlewareBaseTest):
+
+    def test_returns_503_not_500_when_settings_unreadable(self):
+        with patch('nai_security.middleware.security.SecuritySettings.get_settings',
+                   side_effect=DatabaseError('connection refused')):
+            self.assertEqual(self.middleware(self._make_request()).status_code, 503)
+
+    def test_exempt_path_still_answers_when_database_is_down(self):
+        with patch('nai_security.middleware.security.SecuritySettings.get_settings',
+                   side_effect=DatabaseError('connection refused')):
+            response = self.middleware(self._make_request(path='/health/'))
+        self.assertEqual(response.status_code, 200)
+
 
 class LocalhostBypassTest(SecurityMiddlewareBaseTest):
 
@@ -318,6 +350,42 @@ class CountryBlockTest(SecurityMiddlewareBaseTest):
         request = self._make_request()
         self.middleware(request)
         self.assertTrue(SecurityLog.objects.filter(action='COUNTRY_BLOCK').exists())
+
+    @patch('nai_security.middleware.security.get_country_from_ip', return_value=None)
+    def test_whitelist_mode_fails_closed_without_geoip(self, mock_geo):
+        """No GeoIP database means no country can be proven allowed."""
+        settings = SecuritySettings.get_settings()
+        settings.country_whitelist_mode = True
+        settings.save()
+        cache.clear()
+        AllowedCountry.objects.create(code='US', name='United States')
+        request = self._make_request()
+        self.assertEqual(self.middleware(request).status_code, 403)
+
+    @patch('nai_security.middleware.security.get_country_from_ip', return_value=None)
+    def test_whitelist_mode_fail_closed_logs_event(self, mock_geo):
+        settings = SecuritySettings.get_settings()
+        settings.country_whitelist_mode = True
+        settings.save()
+        cache.clear()
+        AllowedCountry.objects.create(code='US', name='United States')
+        self.middleware(self._make_request())
+        self.assertTrue(SecurityLog.objects.filter(action='COUNTRY_WHITELIST_BLOCK').exists())
+
+    @patch('nai_security.middleware.security.get_country_from_ip', return_value=None)
+    def test_blocklist_mode_still_passes_unknown_country(self, mock_geo):
+        """A blocklist cannot deny what it cannot identify — only whitelist mode fails closed."""
+        BlockedCountry.objects.create(code='CN', name='China')
+        request = self._make_request()
+        self.assertEqual(self.middleware(request).status_code, 200)
+
+    @patch('nai_security.middleware.security.get_country_from_ip', return_value=None)
+    def test_unresolved_country_is_not_written_as_null(self, mock_geo):
+        """request.country_code is None in production; it must not reach the NOT NULL column."""
+        BlockedIP.objects.create(ip_address='8.8.8.8', reason='test')
+        self.middleware(self._make_request())
+        log = SecurityLog.objects.get(action='IP_BLOCK')
+        self.assertEqual(log.country_code, '')
 
 
 # ------------------------------------------------------------------
@@ -540,6 +608,14 @@ class RateLimitLoggingMiddlewareTest(TestCase):
         request = self._make_request(limited=True)
         self.middleware(request)
         self.assertTrue(SecurityLog.objects.filter(action='RATE_LIMIT').exists())
+
+    def test_limited_request_with_unresolved_country(self):
+        """SecurityMiddleware sets request.country_code to None whenever GeoIP
+        cannot resolve the IP — the normal case on a private or unconfigured host."""
+        request = self._make_request(limited=True)
+        request.country_code = None
+        self.middleware(request)
+        self.assertEqual(SecurityLog.objects.get(action='RATE_LIMIT').country_code, '')
 
     def test_rate_limit_exemption_bypasses_logging(self):
         user = User.objects.create_user(username='ratelimituser', password='pass')

@@ -179,3 +179,16 @@ class TestRuntimeImportContracts:
         assert re.fullmatch(r"\d+\.\d+\.\d+", project["version"])
         assert project["version"] == "1.18.0"
         assert nai_security.__version__ == project["version"]
+
+    def test_declared_license_ships_with_the_package(self):
+        """`license = "MIT"` is a PEP 639 SPDX string: it needs a LICENSE file to
+        distribute, and setuptools only accepts the SPDX form from 77.0.0."""
+        with PYPROJECT.open("rb") as fh:
+            build_requires = tomllib.load(fh)["build-system"]["requires"]
+
+        assert _load_project()["license"] == "MIT"
+        assert (ROOT / "LICENSE").read_text().startswith("MIT License")
+
+        setuptools_req = next(Requirement(r) for r in build_requires if Requirement(r).name == "setuptools")
+        assert Version("77.0.0") in setuptools_req.specifier
+        assert Version("61.0") not in setuptools_req.specifier

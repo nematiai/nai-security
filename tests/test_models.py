@@ -176,6 +176,18 @@ class SecurityLogTest(TestCase):
         self.assertEqual(log.severity, 'high')
         self.assertEqual(log.action, 'IP_BLOCK')
 
+    def test_log_event_normalizes_none_country(self):
+        """Callers pass request.country_code straight through, and GeoIP returns
+        None whenever it cannot resolve the IP. country_code is NOT NULL."""
+        log = SecurityLog.log_event(
+            ip_address='1.2.3.4',
+            action='AXES_LOCK',
+            path='/login/',
+            country_code=None,
+        )
+        log.refresh_from_db()
+        self.assertEqual(log.country_code, '')
+
 
 class LoginHistoryTest(TestCase):
     def setUp(self):

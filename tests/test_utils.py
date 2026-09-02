@@ -47,12 +47,13 @@ class GetClientIPTest(TestCase):
         self.assertEqual(get_client_ip(request), '5.6.7.8')
 
     @override_settings(NAI_SECURITY_TRUST_PROXY_HEADERS=True)
-    def test_x_forwarded_for_chain(self):
+    def test_x_forwarded_for_chain_reads_from_the_right(self):
+        """One trusted proxy means the client is the LAST hop it appended."""
         request = self._make_request(
             HTTP_X_FORWARDED_FOR='5.6.7.8, 10.0.0.1, 10.0.0.2',
             REMOTE_ADDR='127.0.0.1',
         )
-        self.assertEqual(get_client_ip(request), '5.6.7.8')
+        self.assertEqual(get_client_ip(request), '10.0.0.2')
 
     @override_settings(NAI_SECURITY_TRUST_PROXY_HEADERS=True)
     def test_x_forwarded_for_with_spaces(self):
@@ -60,7 +61,53 @@ class GetClientIPTest(TestCase):
             HTTP_X_FORWARDED_FOR='  9.9.9.9 , 10.0.0.1',
             REMOTE_ADDR='127.0.0.1',
         )
-        self.assertEqual(get_client_ip(request), '9.9.9.9')
+        self.assertEqual(get_client_ip(request), '10.0.0.1')
+
+    @override_settings(NAI_SECURITY_TRUST_PROXY_HEADERS=True)
+    def test_client_cannot_spoof_by_prepending(self):
+        """The client sent '1.2.3.4'; the proxy appended its real address."""
+        request = self._make_request(
+            HTTP_X_FORWARDED_FOR='1.2.3.4, 203.0.113.9',
+            REMOTE_ADDR='127.0.0.1',
+        )
+        self.assertEqual(get_client_ip(request), '203.0.113.9')
+
+    @override_settings(NAI_SECURITY_TRUST_PROXY_HEADERS=2)
+    def test_trusted_proxy_count_of_two(self):
+        request = self._make_request(
+            HTTP_X_FORWARDED_FOR='1.2.3.4, 203.0.113.9, 10.0.0.1',
+            REMOTE_ADDR='127.0.0.1',
+        )
+        self.assertEqual(get_client_ip(request), '203.0.113.9')
+
+    @override_settings(NAI_SECURITY_TRUST_PROXY_HEADERS=2)
+    def test_chain_shorter_than_proxy_count_falls_back(self):
+        """A stripped or misconfigured header must not resolve to a client value."""
+        request = self._make_request(
+            HTTP_X_FORWARDED_FOR='1.2.3.4',
+            REMOTE_ADDR='198.51.100.7',
+        )
+        self.assertEqual(get_client_ip(request), '198.51.100.7')
+
+    @override_settings(NAI_SECURITY_TRUST_PROXY_HEADERS=True)
+    def test_malformed_forwarded_value_falls_back_to_remote_addr(self):
+        request = self._make_request(
+            HTTP_X_FORWARDED_FOR="10.0.0.1, ' OR 1=1--",
+            REMOTE_ADDR='198.51.100.7',
+        )
+        self.assertEqual(get_client_ip(request), '198.51.100.7')
+
+    @override_settings(NAI_SECURITY_TRUST_PROXY_HEADERS=True)
+    def test_malformed_x_real_ip_falls_back_to_remote_addr(self):
+        request = self._make_request(
+            HTTP_X_REAL_IP='not-an-ip',
+            REMOTE_ADDR='198.51.100.7',
+        )
+        self.assertEqual(get_client_ip(request), '198.51.100.7')
+
+    def test_malformed_remote_addr_falls_back_to_localhost(self):
+        request = self._make_request(REMOTE_ADDR='garbage')
+        self.assertEqual(get_client_ip(request), '127.0.0.1')
 
     @override_settings(NAI_SECURITY_TRUST_PROXY_HEADERS=True)
     def test_x_real_ip(self):

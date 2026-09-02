@@ -1,3 +1,4 @@
+import ipaddress
 import logging
 import os
 from django.conf import settings
@@ -70,21 +71,39 @@ def resolve_geoip_db_path(path: str | None) -> str | None:
     return path
 
 
+def _valid_ip(value: str | None) -> str | None:
+    """Return value only if it parses as an IP address. Callers pass it to
+    GenericIPAddressField queries and cache keys, so it must never be raw input."""
+    if not value:
+        return None
+    try:
+        ipaddress.ip_address(value)
+    except ValueError:
+        return None
+    return value
+
+
 def get_client_ip(request) -> str:
     """
     Extract client IP.
 
-    Forwarded headers (X-Forwarded-For, X-Real-IP) are ignored unless
-    NAI_SECURITY_TRUST_PROXY_HEADERS is True. Default is False so clients
-    cannot spoof their IP to bypass blocks or poison whitelist checks.
+    Forwarded headers are ignored unless NAI_SECURITY_TRUST_PROXY_HEADERS is
+    set. Its value is the number of reverse proxies in front of this app (True
+    means 1): the client sits that many hops from the RIGHT of X-Forwarded-For,
+    because each proxy appends the peer it heard from. Reading the leftmost
+    entry instead would let a client prepend any address it liked and bypass
+    blocks, rate limits and whitelist checks.
     """
-    remote = request.META.get('REMOTE_ADDR') or '127.0.0.1'
-    if not getattr(settings, 'NAI_SECURITY_TRUST_PROXY_HEADERS', False):
+    remote = _valid_ip(request.META.get('REMOTE_ADDR')) or '127.0.0.1'
+    trusted = getattr(settings, 'NAI_SECURITY_TRUST_PROXY_HEADERS', False)
+    if not trusted:
         return remote
-    x_forwarded_for = request.META.get('HTTP_X_FORWARDED_FOR')
-    if x_forwarded_for:
-        return x_forwarded_for.split(',')[0].strip()
-    return request.META.get('HTTP_X_REAL_IP') or remote
+
+    depth = trusted if isinstance(trusted, int) else 1
+    hops = [h.strip() for h in request.META.get('HTTP_X_FORWARDED_FOR', '').split(',') if h.strip()]
+    if len(hops) >= depth:
+        return _valid_ip(hops[-depth]) or remote
+    return _valid_ip(request.META.get('HTTP_X_REAL_IP')) or remote
 
 
 def parse_user_agent(user_agent: str) -> dict:

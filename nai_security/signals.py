@@ -94,20 +94,27 @@ if apps.is_installed('axes'):
         """Log when django-axes locks out a user."""
         from .utils import get_client_ip
         
-        ip = ip_address or get_client_ip(request) if request else 'unknown'
+        # ip_address is a non-nullable GenericIPAddressField: a sentinel string
+        # raises on save, and losing the lockout record is worse than an
+        # unspecified address. The parentheses matter — without them the
+        # `if request` guard swallowed ip_address too.
+        ip = ip_address or (get_client_ip(request) if request else None) or '0.0.0.0'  # noqa: S104 — a log value, not a bind address
         user_agent = request.META.get('HTTP_USER_AGENT', '') if request else ''
         country_code = getattr(request, 'country_code', '') if request else ''
-        
-        SecurityLog.log_event(
-            ip_address=ip,
-            action='AXES_LOCK',
-            path=request.path if request else '/login/',
-            method='POST',
-            country_code=country_code,
-            user_agent=user_agent,
-            user_email=username or '',
-            details=f'User locked out after failed attempts',
-        )
+
+        try:
+            SecurityLog.log_event(
+                ip_address=ip,
+                action='AXES_LOCK',
+                path=request.path if request else '/login/',
+                method='POST',
+                country_code=country_code,
+                user_agent=user_agent,
+                user_email=username or '',
+                details='User locked out after failed attempts',
+            )
+        except Exception as e:
+            logger.error(f"Error logging axes lockout: {e}")
         logger.warning(f"AXES_LOCK: {ip} - Username: {username}")
 
 else:

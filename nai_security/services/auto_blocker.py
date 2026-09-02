@@ -4,7 +4,7 @@ from datetime import timedelta
 from django.db.models import Count
 
 from ..models import (
-    SecurityLog, SecuritySettings, BlockedIP, BlockedCountry
+    SecurityLog, SecuritySettings, BlockedIP, BlockedCountry, WhitelistedIP
 )
 
 logger = logging.getLogger(__name__)
@@ -24,6 +24,11 @@ class AutoBlocker:
         if not settings.auto_block_ip_threshold:
             return False
         
+        # A whitelisted address is never auto-blocked. Behind a reverse proxy an
+        # operator's own IP — or a shared egress — can easily out-log the threshold.
+        if WhitelistedIP.is_whitelisted(ip_address):
+            return False
+
         # Already blocked?
         if BlockedIP.objects.filter(ip_address=ip_address, is_active=True).exists():
             return False
@@ -41,13 +46,17 @@ class AutoBlocker:
             if settings.auto_block_ip_duration_hours > 0:
                 expires_at = timezone.now() + timedelta(hours=settings.auto_block_ip_duration_hours)
             
-            BlockedIP.objects.create(
+            # ip_address is unique: an expired or deactivated row must be revived,
+            # not re-created, or the second block of any address raises forever.
+            BlockedIP.objects.update_or_create(
                 ip_address=ip_address,
-                reason=f"Auto-blocked: {event_count} security events in {settings.auto_block_ip_window_hours}h",
-                is_active=True,
-                is_auto_blocked=True,
-                block_count=event_count,
-                expires_at=expires_at,
+                defaults={
+                    'reason': f"Auto-blocked: {event_count} security events in {settings.auto_block_ip_window_hours}h",
+                    'is_active': True,
+                    'is_auto_blocked': True,
+                    'block_count': event_count,
+                    'expires_at': expires_at,
+                },
             )
             
             SecurityLog.log_event(

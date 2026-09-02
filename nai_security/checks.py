@@ -4,7 +4,7 @@ from django.conf import settings
 from django.core.checks import Tags, Warning, register
 from django.core.exceptions import ImproperlyConfigured
 from django.urls import get_resolver
-from django.urls.resolvers import URLPattern, URLResolver
+from django.urls.resolvers import RoutePattern, URLPattern, URLResolver
 
 from .paths import is_dangerous_path
 
@@ -17,7 +17,10 @@ def _routes(resolver=None, prefix=""):
         route = prefix + str(entry.pattern)
         if isinstance(entry, URLResolver):
             yield from _routes(entry, route)
-        elif isinstance(entry, URLPattern):
+        elif isinstance(entry, URLPattern) and isinstance(entry.pattern, RoutePattern):
+            # path() only. A re_path() pattern is regex source, not a URL: reading
+            # r'^.*$' as the literal path '/.*$' made every SPA catch-all a
+            # "dangerous route" and told the operator to delete it.
             yield route
 
 

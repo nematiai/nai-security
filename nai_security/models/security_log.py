@@ -74,7 +74,7 @@ class SecurityLog(models.Model):
             action=action,
             path=path[:500],
             severity=kwargs.pop('severity', severity_map.get(action, 'medium')),
-            country_code=kwargs.pop('country_code', ''),
+            country_code=kwargs.pop('country_code', '') or '',
             method=kwargs.pop('method', ''),
             user_agent=kwargs.pop('user_agent', '')[:1000] if kwargs.get('user_agent') else '',
             details=kwargs.pop('details', ''),
