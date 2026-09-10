@@ -245,7 +245,7 @@ class WhitelistBypassTest(TestCase):
 
 
 class WhitelistAutoResetTest(TestCase):
-    """Saving an active WhitelistedUser must reset axes lockout (any exemption)."""
+    """Saving an active WhitelistedUser resets axes lockout only when the row covers lockout."""
 
     def setUp(self):
         from django.contrib.auth import get_user_model
@@ -275,7 +275,8 @@ class WhitelistAutoResetTest(TestCase):
             "Whitelisting with exemption_type='all' must clear AccessAttempt rows",
         )
 
-    def test_save_with_other_exemption_also_resets(self):
+    def test_save_with_non_lockout_exemption_does_not_reset(self):
+        """A rate_limit row must never clear a lockout — the second bypass site."""
         from axes.models import AccessAttempt
         from nai_security.models import WhitelistedUser
 
@@ -285,8 +286,22 @@ class WhitelistAutoResetTest(TestCase):
         WhitelistedUser.objects.create(user=self.user, exemption_type='rate_limit', is_active=True)
 
         self.assertEqual(
+            AccessAttempt.objects.filter(username='bob').count(), 1,
+            "A rate_limit whitelist must NOT clear AccessAttempt rows",
+        )
+
+    def test_save_with_lockout_exemption_clears_access_attempts(self):
+        from axes.models import AccessAttempt
+        from nai_security.models import WhitelistedUser
+
+        AccessAttempt.objects.create(
+            username='bob', ip_address='9.9.9.9', user_agent='ua', failures_since_start=10,
+        )
+        WhitelistedUser.objects.create(user=self.user, exemption_type='lockout', is_active=True)
+
+        self.assertEqual(
             AccessAttempt.objects.filter(username='bob').count(), 0,
-            "Any active whitelist must clear AccessAttempt rows",
+            "exemption_type='lockout' must clear AccessAttempt rows",
         )
 
     def test_save_inactive_does_not_reset(self):
@@ -359,10 +374,13 @@ class UnifiedWhitelistBypassTest(TestCase):
             )
         self.assertFalse(result, "Whitelisted IP must bypass axes for unknown users too")
 
-    # ---- B2: any exemption_type bypasses axes ----
+    # ---- B2 (REVISED): only a lockout-covering exemption_type bypasses axes ----
+    # Superseded the original "any exemption_type bypasses" rule: a whitelist
+    # scoped to rate_limit/ip_block/geo_block must not disable brute-force
+    # lockout. See CHANGELOG 1.19.0.
 
-    def test_whitelisted_user_with_ip_block_exemption_not_locked_by_axes(self):
-        """B2: exemption_type='ip_block' must still bypass axes lockout."""
+    def test_whitelisted_user_with_ip_block_exemption_still_locked_by_axes(self):
+        """exemption_type='ip_block' must NOT bypass axes lockout."""
         from nai_security.models import WhitelistedUser
         WhitelistedUser.objects.create(user=self.user, exemption_type='ip_block', is_active=True)
 
@@ -371,10 +389,39 @@ class UnifiedWhitelistBypassTest(TestCase):
                 self._request({'username': 'admin1'}),
                 credentials={'username': 'admin1'},
             )
-        self.assertFalse(result, "exemption_type='ip_block' must bypass axes lockout")
+        self.assertTrue(result, "exemption_type='ip_block' must NOT bypass axes lockout")
 
-    def test_whitelisted_user_with_rate_limit_exemption_not_locked_by_axes(self):
-        """B2: exemption_type='rate_limit' must still bypass axes lockout."""
+    def test_whitelisted_user_with_lockout_exemption_not_locked_by_axes(self):
+        """exemption_type='lockout' is the one scoped type that DOES bypass."""
+        from nai_security.models import WhitelistedUser
+        WhitelistedUser.objects.create(user=self.user, exemption_type='lockout', is_active=True)
+
+        with patch.object(AxesDatabaseHandler, 'is_locked', return_value=True):
+            result = self.handler.is_locked(
+                self._request({'username': 'admin1'}),
+                credentials={'username': 'admin1'},
+            )
+        self.assertFalse(result, "exemption_type='lockout' must bypass axes lockout")
+
+    def test_whitelisted_user_with_expired_lockout_exemption_still_locked(self):
+        """An expired lockout row grants nothing."""
+        from datetime import timedelta
+        from django.utils import timezone
+        from nai_security.models import WhitelistedUser
+        WhitelistedUser.objects.create(
+            user=self.user, exemption_type='lockout', is_active=True,
+            expires_at=timezone.now() - timedelta(days=1),
+        )
+
+        with patch.object(AxesDatabaseHandler, 'is_locked', return_value=True):
+            result = self.handler.is_locked(
+                self._request({'username': 'admin1'}),
+                credentials={'username': 'admin1'},
+            )
+        self.assertTrue(result, "An expired lockout exemption must not bypass axes")
+
+    def test_whitelisted_user_with_rate_limit_exemption_still_locked_by_axes(self):
+        """exemption_type='rate_limit' must NOT bypass axes lockout."""
         from nai_security.models import WhitelistedUser
         WhitelistedUser.objects.create(user=self.user, exemption_type='rate_limit', is_active=True)
 
@@ -383,7 +430,7 @@ class UnifiedWhitelistBypassTest(TestCase):
                 self._request({'username': 'admin1'}),
                 credentials={'username': 'admin1'},
             )
-        self.assertFalse(result, "exemption_type='rate_limit' must bypass axes lockout")
+        self.assertTrue(result, "exemption_type='rate_limit' must NOT bypass axes lockout")
 
     # ---- B3: email fallback when USERNAME_FIELD='username' but form posts email ----
 
@@ -475,8 +522,8 @@ class RealLockoutBypassTest(TestCase):
         result = self.handler.is_locked(self._req(), credentials=None)
         self.assertFalse(result, "WhitelistedIP must override real axes lockout")
 
-    def test_real_lockout_bypassed_by_user_whitelist_ip_block_exemption(self):
-        """B2 end-to-end: exemption_type='ip_block' must flip a real axes lockout decision."""
+    def test_real_lockout_NOT_bypassed_by_user_whitelist_ip_block_exemption(self):
+        """End-to-end: exemption_type='ip_block' must NOT flip a real axes lockout."""
         from nai_security.models import WhitelistedUser
         WhitelistedUser.objects.create(
             user=self.user, exemption_type='ip_block', is_active=True,
@@ -485,8 +532,22 @@ class RealLockoutBypassTest(TestCase):
             self._req({'username': 'x@gmail.com'}),
             credentials={'username': 'x@gmail.com'},
         )
+        self.assertTrue(
+            result, "exemption_type='ip_block' must NOT override real axes lockout",
+        )
+
+    def test_real_lockout_bypassed_by_user_whitelist_lockout_exemption(self):
+        """End-to-end: exemption_type='lockout' DOES flip a real axes lockout."""
+        from nai_security.models import WhitelistedUser
+        WhitelistedUser.objects.create(
+            user=self.user, exemption_type='lockout', is_active=True,
+        )
+        result = self.handler.is_locked(
+            self._req({'username': 'x@gmail.com'}),
+            credentials={'username': 'x@gmail.com'},
+        )
         self.assertFalse(
-            result, "exemption_type='ip_block' must override real axes lockout",
+            result, "exemption_type='lockout' must override real axes lockout",
         )
 
     def test_real_lockout_bypassed_by_email_login_whitelist(self):

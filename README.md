@@ -158,7 +158,7 @@ All changes take effect immediately — no server restart required.
 `DynamicAxesHandler` short-circuits all axes checks (`is_allowed`, `is_locked`, `user_login_failed`) when the request matches **any** active whitelist:
 
 - The client IP (`REMOTE_ADDR`, or `X-Forwarded-For` / `X-Real-IP` when `NAI_SECURITY_TRUST_PROXY_HEADERS=True`) appears in `WhitelistedIP` — bypass works even when the request has no credentials (e.g. `GET /login/`).
-- The login username/email resolves to a user with an active `WhitelistedUser` row — **regardless of `exemption_type`**. The `exemption_type` field still controls middleware-level bypasses (IP, country, rate-limit); for axes lockout the rule is binary.
+- The login username/email resolves to a user with an active `WhitelistedUser` row whose `exemption_type` **covers lockout** — that is `lockout` or `all`. A row scoped to `rate_limit`, `ip_block` or `geo_block` controls middleware-level bypasses only and does **not** disable brute-force lockout.
 - Username lookup tolerates `USERNAME_FIELD='username'` deployments where the login form posts an email — falls back to `email__iexact` automatically.
 
 When a whitelisted request fails authentication, no `AccessAttempt` row is recorded — the table stays clean for whitelisted admins.
@@ -230,7 +230,26 @@ Exempt specific users from security checks via the admin panel or ORM:
 
 Exemptions support optional expiration (`expires_at`) and can be toggled via `is_active`.
 
-> **Axes lockout note:** any active `WhitelistedUser` row exempts the user from django-axes lockout, regardless of `exemption_type`. The `exemption_type` field controls only the `SecurityMiddleware` checks (IP/country/rate-limit). See [Axes Integration → Whitelist bypass](#whitelist-bypass).
+> **Axes lockout note:** a `WhitelistedUser` row exempts the user from django-axes lockout only when its `exemption_type` is `lockout` or `all`. Other types (`rate_limit`, `ip_block`, `geo_block`) affect the `SecurityMiddleware` checks only. Changed in 1.19.0 — see [Axes Integration → Whitelist bypass](#whitelist-bypass).
+
+## Upgrading to 1.19.0
+
+**Security fix, and a behaviour change.** Previously *any* active `WhitelistedUser`
+row disabled django-axes brute-force lockout, ignoring `exemption_type` — so a row
+scoped to `rate_limit`, `ip_block` or `geo_block` silently switched off lockout.
+
+A lockout exemption now requires `exemption_type` of the new **`lockout`** value, or
+`all`. Migration `0008` adds the choice.
+
+**Existing rows are not backfilled.** Any active row with `rate_limit`, `ip_block` or
+`geo_block` loses its lockout exemption on upgrade. Audit before upgrading:
+
+```sql
+SELECT user_id, exemption_type, is_active, expires_at
+FROM security_whitelisted_user WHERE is_active = true;
+```
+
+Promote to `lockout` only the rows that genuinely need a brute-force bypass.
 
 ## Upgrading to 1.18.0
 

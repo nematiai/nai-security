@@ -1,5 +1,40 @@
 # Changelog
 
+## 2026-09-08
+
+**1.19.0 — SECURITY: whitelist no longer disables brute-force lockout wholesale.**
+
+| Time | Action | Files | Details | Skill |
+|------|--------|-------|---------|-------|
+| — | modified | nai_security/handlers/axes_integration.py, nai_security/models/whitelisted_user.py, nai_security/migrations/0008_whitelisteduser_lockout_exemption.py | **Any** active `WhitelistedUser` row exempted the user from django-axes lockout, `exemption_type` ignored — so a row scoped to `rate_limit`, `ip_block` or `geo_block` silently disabled brute-force protection. Two sites: `_is_user_active_whitelisted()` filtered on `user`+`is_active` only, and `_reset_axes_lockout()` cleared an existing lockout on save for any active row. Both now require a lockout-covering `exemption_type`. New `lockout` choice added; `all` still covers everything | manual |
+| — | modified | tests/test_axes_integration.py, scripts/smoke_100x_lockout.py | Four cases asserted the old bypass and are inverted: `UnifiedWhitelistBypassTest` (`ip_block`, `rate_limit`), `WhitelistAutoResetTest.test_save_with_other_exemption_also_resets`, `RealLockoutBypassTest.test_real_lockout_bypassed_by_user_whitelist_ip_block_exemption`. Smoke Scenario B inverted, B2 added. New positive + expiry cases for `lockout` | manual |
+| — | created | LICENSE | MIT text was declared in `pyproject.toml` but no `LICENSE` file existed in the repo, on GitHub, or on PyPI across all 29 prior releases. Added + `license-files` wired | manual |
+
+### UPGRADE WARNING — behaviour change, action may be required
+
+This release **narrows** an exemption. Any existing `WhitelistedUser` row with
+`exemption_type` of `rate_limit`, `ip_block` or `geo_block` **loses its lockout
+exemption** on upgrade. Rows with `all` are unaffected.
+
+**No data migration backfills these rows** — deliberately. Promoting them to
+`lockout` automatically would re-grant the exemption to exactly the rows most
+likely to have been wrong, which is the bug this release fixes.
+
+Before upgrading, audit existing rows and promote the ones that genuinely need a
+lockout bypass:
+
+```sql
+SELECT user_id, exemption_type, is_active, expires_at
+FROM security_whitelisted_user WHERE is_active = true;
+```
+
+Known affected installs: `captial` (1.13.0) and `nai-integrations` (1.10.0) wire
+`DynamicAxesHandler` unconditionally. `health` (1.10.1) sets the handler but gates
+the axes backend behind `SECURITY_HARDENING_ENABLED` (default `False`), so it is
+dormant unless that flag is on. `pencilly` uses the stock axes handler and is
+unaffected.
+
+
 ## 2026-08-31
 
 | Time | Action | Files | Details | Skill |

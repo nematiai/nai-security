@@ -50,7 +50,7 @@ Notes:
 - Username lookup falls back to email when login form posts email but `USERNAME_FIELD` is `username`
 - Failed logins for whitelisted requests are **not** written to `AccessAttempt`
 
-`exemption_type` still controls middleware bypasses only. For axes, whitelist presence is binary.
+`exemption_type` must cover lockout (`lockout` or `all`) for an axes bypass. Other types affect middleware checks only. Changed in 1.19.0.
 
 ## Manual unlock
 

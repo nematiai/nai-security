@@ -113,20 +113,14 @@ class DynamicAxesHandler(AxesDatabaseHandler):
 
     def _is_user_active_whitelisted(self, user) -> bool:
         """
-        Any active (non-expired) WhitelistedUser row exempts the user from axes
-        lockout — exemption_type is intentionally ignored here. The user-facing
-        granularity (ip_block / rate_limit / geo_block) applies to the
-        SecurityMiddleware path; for axes lockout the rule is binary.
+        Exempt the user from axes lockout only when their WhitelistedUser row
+        actually covers lockout — exemption_type 'lockout' or 'all'. A row scoped
+        to rate_limit / ip_block / geo_block applies to the SecurityMiddleware
+        path and must NOT disable brute-force lockout.
         """
         try:
             from nai_security.models import WhitelistedUser
-            from django.utils import timezone
-            wl = WhitelistedUser.objects.filter(user=user, is_active=True).first()
-            if wl is None:
-                return False
-            if wl.expires_at and wl.expires_at < timezone.now():
-                return False
-            return True
+            return WhitelistedUser.is_whitelisted(user, check_type=WhitelistedUser.LOCKOUT)
         except Exception:
             logger.exception("Whitelist row check failed for user_id=%s", getattr(user, 'pk', None))
             return False
