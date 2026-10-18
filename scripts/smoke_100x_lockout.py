@@ -12,8 +12,10 @@ and whether the correct password still works after the loop.
 Run from repo root:
     python scripts/smoke_100x_lockout.py
 """
+
 import os
 import sys
+
 import django
 
 # Ensure repo root (containing tests/ package) is on sys.path
@@ -25,18 +27,21 @@ os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'tests.settings')
 django.setup()
 
 import logging
+
 # Quiet the axes log spam so the demo output stays readable.
 logging.getLogger('axes').setLevel(logging.ERROR)
 logging.getLogger('axes.signals').setLevel(logging.ERROR)
 logging.getLogger('nai_security').setLevel(logging.ERROR)
 
 from django.core.management import call_command
+
 call_command('migrate', verbosity=0, run_syncdb=True)
 
+from axes.models import AccessAttempt
 from django.contrib.auth import authenticate, get_user_model
 from django.test import RequestFactory
-from axes.models import AccessAttempt
-from nai_security.models import WhitelistedUser, WhitelistedIP
+
+from nai_security.models import WhitelistedIP, WhitelistedUser
 
 User = get_user_model()
 factory = RequestFactory()
@@ -69,7 +74,9 @@ def _full_cleanup():
 
 def _make_user():
     return User.objects.create_user(
-        username=USERNAME, email=EMAIL, password=CORRECT_PW,
+        username=USERNAME,
+        email=EMAIL,
+        password=CORRECT_PW,
     )
 
 
@@ -90,10 +97,11 @@ def run_loop(label, n=100):
     failures_total = sum(a.failures_since_start for a in AccessAttempt.objects.all())
     print(f"  AccessAttempt rows recorded:        {rows}")
     print(f"  Sum(failures_since_start):          {failures_total}")
-    print(f"  First detected lockout at attempt:  "
-          f"{first_lock_at if first_lock_at else 'NEVER (loop completed clean)'}")
-    print(f"  Correct password works AFTER loop:  "
-          f"{'YES (not locked)' if final_correct is not None else 'NO (locked out)'}")
+    print(f"  First detected lockout at attempt:  {first_lock_at if first_lock_at else 'NEVER (loop completed clean)'}")
+    print(
+        f"  Correct password works AFTER loop:  "
+        f"{'YES (not locked)' if final_correct is not None else 'NO (locked out)'}"
+    )
     return first_lock_at, rows, final_correct is not None
 
 
@@ -111,9 +119,11 @@ def main():
     banner("Scenario A — NO whitelist  (expect lockout at attempt #5)")
     _full_cleanup()
     _make_user()
-    a_lock, a_rows, a_can_login = run_loop("A")
+    a_lock, _, a_can_login = run_loop("A")
     a_pass = (a_lock is not None) and (not a_can_login)
-    print(f"  RESULT: {'PASS — lockout occurred as expected' if a_pass else 'FAIL — axes did not lock; suite is broken'}")
+    print(
+        f"  RESULT: {'PASS — lockout occurred as expected' if a_pass else 'FAIL — axes did not lock; suite is broken'}"
+    )
 
     # ---------------------------------------------------------------
     # Scenario B — WhitelistedUser('ip_block')
@@ -124,7 +134,9 @@ def main():
     WhitelistedUser.objects.create(user=user, exemption_type='ip_block', is_active=True)
     b_lock, b_rows, b_can_login = run_loop("B")
     b_pass = (b_lock is None) and b_can_login and b_rows == 0
-    print(f"  RESULT: {'PASS — fix bypasses lockout for whitelisted user' if b_pass else 'FAIL — user got locked despite whitelist'}")
+    print(
+        f"  RESULT: {'PASS — fix bypasses lockout for whitelisted user' if b_pass else 'FAIL — user got locked despite whitelist'}"
+    )
 
     # ---------------------------------------------------------------
     # Scenario C — WhitelistedIP only (no user-level whitelist)
@@ -135,7 +147,9 @@ def main():
     WhitelistedIP.objects.create(ip_address=TEST_IP, is_active=True)
     c_lock, c_rows, c_can_login = run_loop("C")
     c_pass = (c_lock is None) and c_can_login and c_rows == 0
-    print(f"  RESULT: {'PASS — fix bypasses lockout for whitelisted IP' if c_pass else 'FAIL — IP got locked despite whitelist'}")
+    print(
+        f"  RESULT: {'PASS — fix bypasses lockout for whitelisted IP' if c_pass else 'FAIL — IP got locked despite whitelist'}"
+    )
 
     # ---------------------------------------------------------------
     # Summary

@@ -3,7 +3,7 @@ from django.db import models
 
 class SecurityLog(models.Model):
     """Log of all security events for monitoring and audit."""
-    
+
     ACTION_CHOICES = [
         ('COUNTRY_BLOCK', 'Blocked by Country'),
         ('COUNTRY_WHITELIST_BLOCK', 'Blocked - Country Not in Whitelist'),
@@ -17,15 +17,17 @@ class SecurityLog(models.Model):
         ('SUSPICIOUS_LOGIN', 'Suspicious Login Detected'),
         ('AUTO_BLOCK_IP', 'IP Auto-Blocked'),
         ('AUTO_BLOCK_COUNTRY', 'Country Auto-Blocked'),
+        ('SIGNATURE_MATCH', 'Injection Signature Matched'),
+        ('PASSIVE_ALERT', 'Leak Found in Our Response'),
     ]
-    
+
     SEVERITY_CHOICES = [
         ('low', 'Low'),
         ('medium', 'Medium'),
         ('high', 'High'),
         ('critical', 'Critical'),
     ]
-    
+
     ip_address = models.GenericIPAddressField(db_index=True)
     country_code = models.CharField(max_length=2, blank=True, db_index=True)
     action = models.CharField(max_length=30, choices=ACTION_CHOICES, db_index=True)
@@ -67,8 +69,10 @@ class SecurityLog(models.Model):
             'SUSPICIOUS_LOGIN': 'high',
             'AUTO_BLOCK_IP': 'high',
             'AUTO_BLOCK_COUNTRY': 'critical',
+            'SIGNATURE_MATCH': 'high',
+            'PASSIVE_ALERT': 'medium',
         }
-        
+
         return cls.objects.create(
             ip_address=ip_address,
             action=action,

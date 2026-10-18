@@ -1,15 +1,20 @@
+import importlib
+import sys
+from datetime import timedelta
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.test import TestCase
+from django.utils import timezone
 
-from nai_security.models import BlockedIP, LoginHistory, SecurityLog
+from nai_security.models import BlockedIP, LoginHistory, SecurityLog, SecuritySettings
 from nai_security.tasks import (
     cleanup_expired_blocks,
+    cleanup_security_logs,
     generate_security_report,
+    passthrough_task,
     process_auto_blocks,
-    shared_task,
     sync_security_lists,
 )
 
@@ -22,16 +27,24 @@ class ShimTest(TestCase):
     def test_bare_decorator_returns_the_function(self):
         def job():
             return 'ran'
-        self.assertIs(shared_task(job), job)
+
+        self.assertIs(passthrough_task(job), job)
 
     def test_keyword_form_returns_a_decorator(self):
         def job():
             return 'ran'
-        self.assertIs(shared_task(name='security.x')(job), job)
+
+        self.assertIs(passthrough_task(name='security.x')(job), job)
+
+    def test_shared_task_falls_back_without_celery(self):
+        from nai_security import tasks
+
+        with patch.dict(sys.modules, {'celery': None}):
+            self.assertIs(importlib.reload(tasks).shared_task, tasks.passthrough_task)
+        importlib.reload(tasks)
 
 
 class ProcessAutoBlocksTest(TestCase):
-
     def test_returns_the_service_result(self):
         with patch(f'{AUTO_BLOCKER}.process_recent_events', return_value={'blocked': 2}) as svc:
             self.assertEqual(process_auto_blocks(), {'blocked': 2})
@@ -43,7 +56,6 @@ class ProcessAutoBlocksTest(TestCase):
 
 
 class CleanupExpiredBlocksTest(TestCase):
-
     def test_wraps_the_count(self):
         with patch(f'{AUTO_BLOCKER}.cleanup_expired_blocks', return_value=7):
             self.assertEqual(cleanup_expired_blocks(), {'cleaned': 7})
@@ -53,8 +65,43 @@ class CleanupExpiredBlocksTest(TestCase):
             self.assertEqual(cleanup_expired_blocks(), {'error': 'boom'})
 
 
-class SyncSecurityListsTest(TestCase):
+class CleanupSecurityLogsTest(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
 
+    def _aged_log(self, days):
+        log = SecurityLog.log_event(ip_address='9.9.9.9', action='IP_BLOCK', path='/')
+        SecurityLog.objects.filter(pk=log.pk).update(created_at=timezone.now() - timedelta(days=days))
+        return log.pk
+
+    def test_deletes_only_rows_past_the_retention_window(self):
+        old, recent = self._aged_log(120), self._aged_log(10)
+        self.assertEqual(cleanup_security_logs(), {'deleted': 1, 'retention_days': 90})
+        self.assertFalse(SecurityLog.objects.filter(pk=old).exists())
+        self.assertTrue(SecurityLog.objects.filter(pk=recent).exists())
+
+    def test_zero_retention_keeps_everything(self):
+        old = self._aged_log(400)
+        row = SecuritySettings.get_settings()
+        row.log_retention_days = 0
+        row.save()
+        self.assertEqual(cleanup_security_logs(), {'deleted': 0, 'retention_days': 0})
+        self.assertTrue(SecurityLog.objects.filter(pk=old).exists())
+
+    def test_keeps_deleting_past_the_first_batch(self):
+        for _ in range(5):
+            self._aged_log(200)
+        self.assertEqual(cleanup_security_logs(batch_size=2)['deleted'], 5)
+        self.assertEqual(SecurityLog.objects.count(), 0)
+
+    def test_swallows_failure_and_reports_it(self):
+        with patch('nai_security.models.SecurityLog.objects') as objects:
+            objects.filter.side_effect = RuntimeError('boom')
+            self.assertEqual(cleanup_security_logs(), {'error': 'boom'})
+
+
+class SyncSecurityListsTest(TestCase):
     def test_returns_the_sync_result(self):
         with patch('nai_security.services.sync_services.sync_all', return_value={'bad_bots': {}}):
             self.assertEqual(sync_security_lists(), {'bad_bots': {}})
@@ -65,7 +112,6 @@ class SyncSecurityListsTest(TestCase):
 
 
 class GenerateSecurityReportTest(TestCase):
-
     def setUp(self):
         cache.clear()
 
@@ -84,11 +130,10 @@ class GenerateSecurityReportTest(TestCase):
 
     def test_counts_and_ranks_recent_events(self):
         for _ in range(3):
-            SecurityLog.log_event(ip_address='1.1.1.1', action='PATH_BLOCK', path='/.git',
-                                  country_code='US')
+            SecurityLog.log_event(ip_address='1.1.1.1', action='PATH_BLOCK', path='/.git', country_code='US')
         SecurityLog.log_event(ip_address='2.2.2.2', action='IP_BLOCK', path='/', country_code='DE')
         BlockedIP.objects.create(ip_address='1.1.1.1', is_active=True, is_auto_blocked=True)
-        user = get_user_model().objects.create_user(username='scanned', password='x')  # noqa: S106
+        user = get_user_model().objects.create_user(username='scanned', password='x')
         LoginHistory.objects.create(user=user, ip_address='3.3.3.3', is_suspicious=True)
 
         report = generate_security_report()

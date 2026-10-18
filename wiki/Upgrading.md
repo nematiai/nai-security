@@ -1,9 +1,126 @@
 # Upgrading
 
 ```bash
-pip install -U "nai-security==1.18.0"
+pip install -U nai-security
 python manage.py migrate
 ```
+
+## `2.0.0`
+
+**Breaking.** One migration (`0008`), one new `SecuritySettings` field.
+
+### `NAI_SECURITY_TRUST_PROXY_HEADERS` is a proxy count, not a boolean
+
+```python
+NAI_SECURITY_TRUST_PROXY_HEADERS = 2  # nginx behind Cloudflare
+```
+
+| Deployment | Value |
+| --- | --- |
+| No proxy | `0` (default) |
+| One nginx / load balancer | `1` |
+| nginx behind Cloudflare | `2` |
+
+The client sits that many hops from the **right** of `X-Forwarded-For` — each proxy appends the peer
+it heard from, so the leftmost entry is whatever the client prepended. `True` still means `1` and a
+digit string (`"3"`) is read, but a negative, non-numeric, or wrong-typed value now resolves to
+**0, trusting nothing**, instead of silently meaning 1. An install behind two or more proxies that
+leaves this at `True` reads the inner proxy’s address as the client on every request. New check
+`nai_security.W007` reports it.
+
+### Forwarded headers are only honoured from an approved proxy
+
+New setting `NAI_SECURITY_APPROVED_PROXIES`. The hop count above is applied only when `REMOTE_ADDR`
+is one of these networks; from any other peer the chain is client-written end to end and
+`REMOTE_ADDR` is used instead. Unset, it approves loopback and the private ranges, so **nginx or
+gunicorn on the same host or network needs no change**.
+
+**Change required if your proxy reaches the app from a public address** — a cloud load balancer, or
+the `nginx behind Cloudflare` example above. List its ranges, or every client behind it now resolves
+to the proxy itself:
+
+```python
+NAI_SECURITY_APPROVED_PROXIES = ["173.245.48.0/20", "103.21.244.0/22"]  # replaces the defaults
+```
+
+`nai_security.W007` reports a proxy count set without a list.
+
+**`X-Real-IP` is no longer read at all.** A chain shorter than the count falls back to `REMOTE_ADDR`.
+The client sets `X-Real-IP` as easily as a proxy does, and it was previously trusted verbatim
+whenever the forwarded chain came up short.
+
+**The loopback bypass now requires a loopback peer *and* no forwarded headers.** nginx proxying to
+gunicorn on `127.0.0.1` — or over a unix socket, where `REMOTE_ADDR` is empty — otherwise made every
+request look local and skipped the entire perimeter.
+
+### Both country modes fail closed
+
+An IP whose country cannot be resolved is now **denied**, not allowed — making the GeoIP database
+unreadable used to wave everyone through. Allowlist mode denies whenever it is on. Blocklist mode
+denies only while a `BlockedCountry` row exists, so an install that blocks no country is unaffected;
+the denial is logged as `COUNTRY_BLOCK` with an empty `country_code`, which is how you tell it from
+a real country match. Add a `WhitelistedIP` row for your own address before upgrading, or a missing
+`.mmdb` locks you out of the admin too. New check `nai_security.W008` warns when country rules are on
+and the database is not readable.
+
+### `email_blocking_enabled` / `domain_blocking_enabled` are wired up
+
+Both toggles were admin-visible and read nowhere. `BlockedEmail.is_email_blocked()` and
+`BlockedDomain.is_domain_blocked()` now return `False` while the matching toggle is off. If you
+unticked either one and still expected the block to apply, retick it.
+
+### Security log retention (migration `0008`)
+
+`SecuritySettings.log_retention_days` (default **90**, `0` = keep everything) and a new
+`security.cleanup_security_logs` task that deletes older `SecurityLog` rows in bounded batches:
+
+```python
+"security-cleanup-logs": {
+    "task": "security.cleanup_security_logs",
+    "schedule": crontab(minute=30, hour=3),
+},
+```
+
+Nothing is deleted until you schedule it. On a table that has never been pruned the first run can
+remove a lot of rows — set the retention you are willing to defend first.
+
+### `NAI_SECURITY_EXEMPT_PATHS = ['*']` raises at startup
+
+A bare `'*'` exempted every request and silently disabled `SecurityMiddleware`; it now raises
+`ImproperlyConfigured`. Remove the middleware instead. Trailing-`*` prefixes are unchanged in intent
+but now anchor on `/` segments and normalize both sides, so `/export*` no longer covers
+`/exports-internal/` and `/exports/*` is not reachable as `/exports/../.env`.
+
+Worth knowing either way: an exempt path skips **every** check, not only path blocking, and is
+matched before `SecuritySettings` is loaded — that is what lets `/health/` answer with the database
+down, and it means an exempt path is unprotected.
+
+### `download_geoip` refuses unverified downloads and exits non-zero
+
+A `--release` (or `NAI_SECURITY_GEOIP_RELEASE`) other than the pinned default, with no `--sha256`
+(or `NAI_SECURITY_GEOIP_SHA256`), now raises `CommandError` and installs nothing. Pass
+`--allow-unverified` to accept the mirror’s bytes anyway. Every failure exits non-zero where 1.18.0
+printed a warning and exited 0, so **cron jobs will start reporting failures they used to swallow**.
+
+### Dependencies
+
+- `redis` is no longer installed by default — it is only needed for Django's Redis cache backend.
+  Install `nai-security[redis]` (also part of `[all]`).
+- Floors raised to the security-fixed releases: Django 5.2.18, requests 2.33.0, celery 5.6.0,
+  redis 7.4.0. `django-unfold` is capped below 1.0.
+- The `[ratelimit]` extra is gone — nothing in the package imports django-ratelimit. If you use its
+  decorators, depend on `django-ratelimit` directly.
+
+### Also
+
+- `check --deploy` now registers ten checks — `W007`–`W010` are new. `W010` (Django 6.0+ only) warns
+  when no Content-Security-Policy is sent; silence it if your proxy sets one.
+- `SecurityLog` rows can no longer be deleted from the admin. The audit trail was erasable, and
+  deleting rows also reset the auto-blocker’s event counts.
+- A `BlockedUserAgent` regex containing a nested quantifier (`(a+)+`) is rejected on save, and regex
+  matching is capped at the first 512 characters of the User-Agent.
+- `WhitelistedUser`’s user picker is a raw id rather than an autocomplete, which raised `admin.E040`
+  — and so broke the whole admin — in projects whose user `ModelAdmin` has no `search_fields`.
 
 ## 1.18.0
 
@@ -126,7 +243,7 @@ Install-time / support matrix (no app API or migrations):
 
 Security and honesty fixes (no model/migration break):
 
-- **Breaking if you are behind a reverse proxy:** `X-Forwarded-For` / `X-Real-IP` are ignored unless you set `NAI_SECURITY_TRUST_PROXY_HEADERS = True`. Default is `False` so clients cannot spoof IP.
+- **Breaking if you are behind a reverse proxy:** forwarded headers are ignored unless you set `NAI_SECURITY_TRUST_PROXY_HEADERS`. Default is off so clients cannot spoof IP. *(Historical: a boolean in 1.12.0. It is a **proxy count** as of `2.0.0`, and `X-Real-IP` is no longer read — see above.)*
 - Axes cooloff/attempt-expiry now re-read from `SecuritySettings` on each lockout check (multi-worker safe).
 - Any active `WhitelistedUser` clears axes lockout on save (not only `exemption_type='all'`).
 - `AccessLog` / `AccessFailureLog` stay in admin (only `AccessAttempt` is customized).

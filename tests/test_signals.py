@@ -1,7 +1,7 @@
-from unittest.mock import patch, MagicMock
+from unittest.mock import MagicMock, patch
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase, RequestFactory
+from django.test import RequestFactory, TestCase
 
 from nai_security.models import LoginHistory, SecurityLog, SecuritySettings
 
@@ -9,7 +9,6 @@ User = get_user_model()
 
 
 class LoginSignalBaseTest(TestCase):
-
     def setUp(self):
         self.factory = RequestFactory()
         self.user = User.objects.create_user(username='signaluser', password='pass')
@@ -20,7 +19,7 @@ class LoginSignalBaseTest(TestCase):
                 'alert_on_new_country': True,
                 'alert_on_new_ip': False,
                 'max_countries_per_day': 3,
-            }
+            },
         )
 
     def _make_request(self, ip='8.8.8.8', user_agent='Mozilla/5.0'):
@@ -33,7 +32,6 @@ class LoginSignalBaseTest(TestCase):
 
 
 class LoginHistoryCreationTest(LoginSignalBaseTest):
-
     @patch('nai_security.signals.get_country_from_ip', return_value='US')
     def test_login_creates_history_record(self, mock_geo):
         from nai_security.signals import log_successful_login
@@ -62,7 +60,6 @@ class LoginHistoryCreationTest(LoginSignalBaseTest):
 
 
 class SuspiciousLoginDetectionTest(LoginSignalBaseTest):
-
     @patch('nai_security.signals.get_country_from_ip', return_value='JP')
     def test_new_country_flagged_suspicious(self, mock_geo):
         from nai_security.signals import log_successful_login
@@ -79,9 +76,7 @@ class SuspiciousLoginDetectionTest(LoginSignalBaseTest):
         from nai_security.signals import log_successful_login
 
         # First login from US — new country, suspicious
-        LoginHistory.objects.create(
-            user=self.user, ip_address='1.1.1.1', country_code='US'
-        )
+        LoginHistory.objects.create(user=self.user, ip_address='1.1.1.1', country_code='US')
 
         request = self._make_request()
         log_successful_login(sender=None, request=request, user=self.user)
@@ -99,9 +94,7 @@ class SuspiciousLoginDetectionTest(LoginSignalBaseTest):
         settings.save()
 
         # Existing history from different IP
-        LoginHistory.objects.create(
-            user=self.user, ip_address='1.1.1.1', country_code='US'
-        )
+        LoginHistory.objects.create(user=self.user, ip_address='1.1.1.1', country_code='US')
 
         request = self._make_request(ip='8.8.8.8')
         log_successful_login(sender=None, request=request, user=self.user)
@@ -117,14 +110,12 @@ class SuspiciousLoginDetectionTest(LoginSignalBaseTest):
         request = self._make_request()
         log_successful_login(sender=None, request=request, user=self.user)
 
-        self.assertTrue(
-            SecurityLog.objects.filter(action='SUSPICIOUS_LOGIN').exists()
-        )
+        self.assertTrue(SecurityLog.objects.filter(action='SUSPICIOUS_LOGIN').exists())
 
     @patch('nai_security.signals.get_country_from_ip', return_value='US')
     def test_multi_country_flagged(self, mock_geo):
+
         from nai_security.signals import log_successful_login
-        from django.utils import timezone
 
         settings = SecuritySettings.get_settings()
         settings.alert_on_new_country = False
@@ -132,7 +123,6 @@ class SuspiciousLoginDetectionTest(LoginSignalBaseTest):
         settings.save()
 
         # Create logins from 3 different countries today
-        now = timezone.now()
         for code in ['GB', 'DE', 'FR']:
             LoginHistory.objects.create(
                 user=self.user,
@@ -149,7 +139,6 @@ class SuspiciousLoginDetectionTest(LoginSignalBaseTest):
 
 
 class LoginSignalErrorHandlingTest(LoginSignalBaseTest):
-
     @patch('nai_security.signals.get_country_from_ip', side_effect=Exception('boom'))
     def test_exception_does_not_propagate(self, mock_geo):
         from nai_security.signals import log_successful_login
@@ -165,8 +154,7 @@ class AxesLockoutSignalTest(TestCase):
     def test_logs_without_a_request(self):
         from nai_security.signals import handle_user_locked_out
 
-        handle_user_locked_out(
-            sender=None, request=None, username='someone', ip_address=None)
+        handle_user_locked_out(sender=None, request=None, username='someone', ip_address=None)
 
         log = SecurityLog.objects.get(action='AXES_LOCK')
         self.assertEqual(log.ip_address, '0.0.0.0')
@@ -175,7 +163,6 @@ class AxesLockoutSignalTest(TestCase):
     def test_prefers_the_supplied_ip_over_the_request(self):
         from nai_security.signals import handle_user_locked_out
 
-        handle_user_locked_out(
-            sender=None, request=None, username='someone', ip_address='203.0.113.5')
+        handle_user_locked_out(sender=None, request=None, username='someone', ip_address='203.0.113.5')
 
         self.assertEqual(SecurityLog.objects.get(action='AXES_LOCK').ip_address, '203.0.113.5')

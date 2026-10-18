@@ -8,7 +8,6 @@ import re
 import shutil
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[1]
 WIKI = ROOT / "wiki"
 OUT = ROOT / ".docs-build"
@@ -24,7 +23,7 @@ PAGE_META = {
     "Whitelisting.md": "Exempt IPs and users from nai-security middleware and django-axes lockout.",
     "Management-Commands.md": "download_geoip and sync_security_lists management commands for nai-security.",
     "Celery-Tasks.md": "Optional Celery beat tasks for auto-block, expired IP cleanup, list sync, and security reports.",
-    "Upgrading.md": "Upgrade nai-security: 1.18.0 host-header and CORS checks; 1.17.0 extension-based path blocking; 1.16.0 response header stripping; 1.15.0 deploy checks; 1.14.1 startup-crash fixes; 1.14.0 path blocking (migrations 0006 + 0007); 1.13.0 Django 5.2 floor, requests 2.32.4, celery extra; 1.12.0 proxy-header change.",
+    "Upgrading.md": "Upgrade nai-security: 2.0.0 fail-closed country blocking, log retention (migration 0008), proxy-count header change; 1.18.0 host-header and CORS checks; 1.17.0 extension-based path blocking; 1.16.0 response header stripping; 1.15.0 deploy checks; 1.14.1 startup-crash fixes; 1.14.0 path blocking (migrations 0006 + 0007); 1.13.0 Django 5.2 floor, requests 2.32.4, celery extra; 1.12.0 proxy-header change.",
 }
 
 EXTRA_CSS = """\
@@ -48,6 +47,7 @@ Allow: /
 
 Sitemap: https://nematiai.github.io/nai-security/sitemap.xml
 """
+
 
 # Google Search Console HTML-file verification. Drop the file Search Console
 # issues for THIS property at the repo root; every google*.html there is

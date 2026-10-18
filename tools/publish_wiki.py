@@ -10,10 +10,8 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
-import sys
 import tempfile
 from pathlib import Path
-
 
 ROOT = Path(__file__).resolve().parents[1]
 WIKI_SRC = ROOT / "wiki"
@@ -42,6 +40,7 @@ def main() -> None:
             ["git", "clone", WIKI_REMOTE, str(tmp)],
             text=True,
             capture_output=True,
+            check=False,
         )
         if clone.returncode != 0:
             print(clone.stderr.strip())
@@ -92,7 +91,7 @@ def main() -> None:
             check=True,
             env=env,
         )
-        push = subprocess.run(["git", "push", "origin", "HEAD"], cwd=tmp, text=True, capture_output=True)
+        push = subprocess.run(["git", "push", "origin", "HEAD"], cwd=tmp, text=True, capture_output=True, check=False)
         if push.returncode != 0:
             print(push.stdout)
             print(push.stderr)

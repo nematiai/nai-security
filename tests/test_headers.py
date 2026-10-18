@@ -15,7 +15,6 @@ def leaky_view(request):
 
 
 class ResponseHeaderMiddlewareTest(TestCase):
-
     def setUp(self):
         self.request = RequestFactory().get('/')
 
@@ -44,6 +43,7 @@ class ResponseHeaderMiddlewareTest(TestCase):
             response = HttpResponse('ok')
             response['server'] = 'nginx'
             return response
+
         self.assertNotIn('Server', ResponseHeaderMiddleware(view)(self.request))
 
     @override_settings(NAI_SECURITY_STRIP_HEADERS=['X-Runtime'])

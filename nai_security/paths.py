@@ -3,6 +3,11 @@
 import posixpath
 import re
 
+from django.conf import settings as django_settings
+from django.core.exceptions import ImproperlyConfigured
+
+DEFAULT_EXEMPT_PATHS = ['/health/', '/health', '/ready/', '/ready', '/favicon.ico']
+
 ALLOWED_DOT_PREFIXES = ("/.well-known",)
 
 DANGEROUS_PATH_PREFIXES = (
@@ -17,9 +22,27 @@ DANGEROUS_PATH_PREFIXES = (
 # Never a legitimate route on a Django app: editor and backup leftovers, database
 # dumps, logs, and the scripting extensions Django does not execute.
 DANGEROUS_SUFFIXES = (
-    ".bak", ".old", ".orig", ".save", ".swp", ".swo", ".tmp",
-    ".sql", ".log", ".pem", ".key", ".sqlite", ".sqlite3", ".db",
-    ".php", ".php5", ".phtml", ".asp", ".aspx", ".jsp", ".cgi",
+    ".bak",
+    ".old",
+    ".orig",
+    ".save",
+    ".swp",
+    ".swo",
+    ".tmp",
+    ".sql",
+    ".log",
+    ".pem",
+    ".key",
+    ".sqlite",
+    ".sqlite3",
+    ".db",
+    ".php",
+    ".php5",
+    ".phtml",
+    ".asp",
+    ".aspx",
+    ".jsp",
+    ".cgi",
 )
 
 # Only suspicious at the site root — a backup someone dropped beside the app. Deeper
@@ -46,7 +69,26 @@ def is_dangerous_path(path: str) -> bool:
         return True
     if len(segments) == 1 and p.endswith(ROOT_ARCHIVE_SUFFIXES):
         return True
-    return any(
-        p == prefix or p.startswith((prefix + "/", prefix + "."))
-        for prefix in DANGEROUS_PATH_PREFIXES
-    )
+    return any(p == prefix or p.startswith((prefix + "/", prefix + ".")) for prefix in DANGEROUS_PATH_PREFIXES)
+
+
+def exempt_path_matcher(default=None):
+    """Compile NAI_SECURITY_EXEMPT_PATHS into a `path -> bool` callable."""
+    configured = getattr(django_settings, 'NAI_SECURITY_EXEMPT_PATHS', default or DEFAULT_EXEMPT_PATHS)
+    if any(p.strip() == '*' for p in configured):
+        raise ImproperlyConfigured(
+            "NAI_SECURITY_EXEMPT_PATHS contains '*', which exempts every request and "
+            "disables SecurityMiddleware entirely. Remove the middleware instead."
+        )
+    # A trailing '*' exempts a whole subtree, so a parameterized route like
+    # '/exports/<uuid>.sql' can opt out without disabling extension blocking.
+    exact = {_normalize(p) for p in configured if p and not p.endswith('*')}
+    prefixes = tuple(_normalize(p[:-1]) for p in configured if p.endswith('*') and p[:-1])
+
+    def is_exempt(path: str) -> bool:
+        # Both sides normalized and prefixes anchored to a segment: '/exports/*' is not
+        # reachable as '/exports/../.env' and does not cover '/exports-internal/.env'.
+        p = _normalize(path)
+        return p in exact or any(p == prefix or p.startswith(prefix + '/') for prefix in prefixes)
+
+    return is_exempt

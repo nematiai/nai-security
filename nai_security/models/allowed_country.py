@@ -1,13 +1,17 @@
 from django.core.cache import cache
 from django.db import models
 
+ALLOWED_COUNTRY_CACHE_KEY = "sec_allowed_countries"
+
 
 class AllowedCountry(models.Model):
     """
     Countries allowed to access the application (whitelist mode).
-    When any allowed country exists, ONLY those countries can access.
+    Consulted only while SecuritySettings.country_whitelist_mode is on; the list
+    is then exhaustive, and an empty one allows nobody.
     """
-    
+
+    # fmt: off
     COUNTRY_CHOICES = [
         ('AF', 'Afghanistan'), ('AL', 'Albania'), ('DZ', 'Algeria'), ('AO', 'Angola'),
         ('AR', 'Argentina'), ('AM', 'Armenia'), ('AU', 'Australia'), ('AT', 'Austria'),
@@ -34,13 +38,10 @@ class AllowedCountry(models.Model):
         ('GB', 'United Kingdom'), ('US', 'United States'), ('VE', 'Venezuela'),
         ('VN', 'Vietnam'), ('YE', 'Yemen'), ('ZW', 'Zimbabwe'),
     ]
-    
+    # fmt: on
+
     code = models.CharField(
-        max_length=2,
-        choices=COUNTRY_CHOICES,
-        unique=True,
-        db_index=True,
-        help_text="ISO 3166-1 alpha-2 country code"
+        max_length=2, choices=COUNTRY_CHOICES, unique=True, db_index=True, help_text="ISO 3166-1 alpha-2 country code"
     )
     name = models.CharField(max_length=100, blank=True)
     is_active = models.BooleanField(default=True, db_index=True)
@@ -57,27 +58,42 @@ class AllowedCountry(models.Model):
         if not self.name:
             self.name = dict(self.COUNTRY_CHOICES).get(self.code, self.code)
         super().save(*args, **kwargs)
-        cache.delete(f"sec_allowed_country:{self.code}")
+        cache.delete(ALLOWED_COUNTRY_CACHE_KEY)
 
     def delete(self, *args, **kwargs):
-        code = self.code
         super().delete(*args, **kwargs)
-        cache.delete(f"sec_allowed_country:{code}")
+        cache.delete(ALLOWED_COUNTRY_CACHE_KEY)
 
     def __str__(self):
         return f"{self.name} ({self.code})"
 
     @classmethod
+    def active_codes(cls) -> list[str]:
+        """The whole allowed set under one cache key.
+
+        Caching per country meant adding the first row invalidated only that row:
+        every country seen in the previous 5 minutes kept its cached "allowed".
+        """
+        codes = cache.get(ALLOWED_COUNTRY_CACHE_KEY)
+        if codes is None:
+            codes = list(cls.objects.filter(is_active=True).values_list('code', flat=True))
+            cache.set(ALLOWED_COUNTRY_CACHE_KEY, codes, 300)
+        return codes
+
+    @classmethod
     def is_whitelist_mode(cls) -> bool:
-        """Check if whitelist mode is active (any allowed countries exist)."""
-        return cls.objects.filter(is_active=True).exists()
+        """True when at least one country is allowed. Not the enforcement switch —
+        SecuritySettings.country_whitelist_mode is."""
+        return bool(cls.active_codes())
 
     @classmethod
     def is_country_allowed(cls, country_code: str) -> bool:
-        """Check if country is allowed (only matters in whitelist mode)."""
-        if not cls.is_whitelist_mode():
-            return True  # No whitelist = all allowed
-        return cls.objects.filter(
-            code=country_code,
-            is_active=True
-        ).exists()
+        """Check if country is allowed (only matters in whitelist mode).
+
+        Fail CLOSED on an empty list: an operator who ticks allowlist mode with no
+        rows — or deletes the last one — asked for a lockdown, not an open door.
+        """
+        codes = cls.active_codes()
+        if not codes:
+            return False
+        return country_code in codes

@@ -1,7 +1,10 @@
 from .headers import ResponseHeaderMiddleware
-from .security import RateLimitLoggingMiddleware, SecurityMiddleware
+from .passive import PassiveScanMiddleware
+from .rate_limit import RateLimitLoggingMiddleware
+from .security import SecurityMiddleware
 
 __all__ = [
+    'PassiveScanMiddleware',
     'RateLimitLoggingMiddleware',
     'ResponseHeaderMiddleware',
     'SecurityMiddleware',

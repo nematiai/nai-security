@@ -4,7 +4,7 @@ Django security package for IP / country / email / domain / user-agent blocking,
 
 **Docs:** https://nematiai.github.io/nai-security/  
 **PyPI:** https://pypi.org/project/nai-security/  
-**Current release:** `1.18.0`  
+**Current release:** `2.0.0`  
 **Repo:** https://github.com/nematiai/nai-security  
 **NEMATI AI:** https://nemati.ai
 
@@ -40,8 +40,8 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",  # required before
     "django.contrib.messages.middleware.MessageMiddleware",
-    "nai_security.middleware.SecurityMiddleware",               # after auth
-    "nai_security.middleware.RateLimitLoggingMiddleware",       # optional
+    "nai_security.middleware.SecurityMiddleware",  # after auth
+    "nai_security.middleware.RateLimitLoggingMiddleware",  # optional
 ]
 
 GEOIP_PATH = "/path/to/GeoLite2-Country.mmdb"
@@ -64,7 +64,7 @@ Then open Django admin → **Security Settings** and enable the checks you need.
 - Blocks scanner probes for dotfiles and leak paths (`/.git`, `/.env`, `/server-status`)
 - Optional django-axes handler with admin-controlled limits
 
-## Support matrix (1.18.0)
+## Support matrix (2.0.0)
 
 **Required:** Django >= 5.2, geoip2 >= 5,<6, redis >= 5,<9, requests >= 2.32.4  
 

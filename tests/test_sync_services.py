@@ -43,7 +43,6 @@ class SyncBaseTest(TestCase):
 
 
 class DisposableDomainSyncTest(SyncBaseTest):
-
     def test_disabled_toggle_short_circuits(self):
         self.settings_row.sync_disposable_domains = False
         self.settings_row.save()
@@ -82,7 +81,6 @@ class DisposableDomainSyncTest(SyncBaseTest):
 
 
 class BadBotSyncTest(SyncBaseTest):
-
     def test_disabled_toggle_short_circuits(self):
         self.settings_row.sync_bad_bots = False
         self.settings_row.save()
@@ -102,10 +100,51 @@ class BadBotSyncTest(SyncBaseTest):
 
 
 class SyncAllTest(SyncBaseTest):
-
     def test_returns_both_legs(self):
         with patch(REQUESTS_GET, return_value=_Response('mailinator.com\n')):
             result = sync_all()
         self.assertEqual(set(result), {'disposable_domains', 'bad_bots'})
         self.assertEqual(result['disposable_domains']['status'], 'success')
         self.assertEqual(result['bad_bots']['status'], 'success')
+
+
+class SyncCommentAndCountTest(SyncBaseTest):
+    def test_indented_comment_is_not_stored_as_a_domain(self):
+        body = '  # indented comment\nmailinator.com\n'
+        with patch(REQUESTS_GET, return_value=_Response(body)):
+            result = DisposableDomainSync.sync()
+
+        self.assertEqual(result['added'], 1)
+        self.assertEqual(
+            set(BlockedDomain.objects.values_list('domain', flat=True)),
+            {'mailinator.com'},
+        )
+
+    def test_added_counts_only_rows_actually_inserted(self):
+        BlockedDomain.objects.create(domain='mailinator.com')
+        with patch(REQUESTS_GET, return_value=_Response('mailinator.com\nguerrillamail.com\n')):
+            result = DisposableDomainSync.sync()
+
+        self.assertEqual(result['added'], 1)
+        self.assertEqual(BlockedDomain.objects.count(), 2)
+
+
+class SyncWithoutSettingsRowTest(TestCase):
+    """No SecuritySettings row exists until an admin saves the page (R1-09)."""
+
+    def setUp(self):
+        cache.clear()
+
+    def tearDown(self):
+        cache.clear()
+
+    def test_domain_sync_records_time_with_no_settings_row(self):
+        self.assertFalse(SecuritySettings.objects.exists())
+        with patch(REQUESTS_GET, return_value=_Response('mailinator.com\n')):
+            DisposableDomainSync.sync()
+        self.assertIsNotNone(SecuritySettings.objects.get(pk=1).last_sync_at)
+
+    def test_bad_bot_sync_records_time_with_no_settings_row(self):
+        self.assertFalse(SecuritySettings.objects.exists())
+        BadBotSync.sync()
+        self.assertIsNotNone(SecuritySettings.objects.get(pk=1).last_sync_at)

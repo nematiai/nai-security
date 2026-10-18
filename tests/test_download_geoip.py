@@ -2,6 +2,7 @@
 
 import hashlib
 import os
+import stat
 import tempfile
 from unittest.mock import patch
 
@@ -33,12 +34,10 @@ def _urlopen(payload=PAYLOAD):
 
 
 def _readable():
-    return patch(
-        'nai_security.management.commands.download_geoip.Command._verify_readable')
+    return patch('nai_security.management.commands.download_geoip.Command._verify_readable')
 
 
 class DownloadGeoIPTest(TestCase):
-
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
@@ -58,27 +57,24 @@ class DownloadGeoIPTest(TestCase):
 
     def test_checksum_mismatch_raises_and_keeps_existing_database(self):
         self._existing_db()
-        with _urlopen(), _readable():
-            with self.assertRaises(CommandError):
-                call_command('download_geoip', output=self.target, sha256='0' * 64)
+        with _urlopen(), _readable(), self.assertRaises(CommandError):
+            call_command('download_geoip', output=self.target, sha256='0' * 64)
         with open(self.target, 'rb') as handle:
             self.assertEqual(handle.read(), b'previous-database')
         self.assertFalse(os.path.exists(self.staging))
 
     def test_download_error_raises_and_keeps_existing_database(self):
         self._existing_db()
-        with patch('urllib.request.urlopen', side_effect=OSError('connection reset')):
-            with self.assertRaises(CommandError):
-                call_command('download_geoip', output=self.target)
+        with patch('urllib.request.urlopen', side_effect=OSError('connection reset')), self.assertRaises(CommandError):
+            call_command('download_geoip', output=self.target)
         with open(self.target, 'rb') as handle:
             self.assertEqual(handle.read(), b'previous-database')
         self.assertFalse(os.path.exists(self.staging))
 
     def test_unreadable_database_raises_and_keeps_existing_database(self):
         self._existing_db()
-        with _urlopen():
-            with self.assertRaises(CommandError):
-                call_command('download_geoip', output=self.target, sha256=DIGEST)
+        with _urlopen(), self.assertRaises(CommandError):
+            call_command('download_geoip', output=self.target, sha256=DIGEST)
         with open(self.target, 'rb') as handle:
             self.assertEqual(handle.read(), b'previous-database')
 
@@ -89,14 +85,40 @@ class DownloadGeoIPTest(TestCase):
         self.assertNotIn('latest', url)
         self.assertEqual(len(Command.DEFAULT_SHA256), 64)
 
-    def test_custom_release_without_checksum_warns_but_installs(self):
-        with _urlopen(), _readable():
+    def test_custom_release_without_checksum_refuses_to_install(self):
+        self._existing_db()
+        with _urlopen(), _readable(), self.assertRaises(CommandError):
             call_command('download_geoip', output=self.target, release='2020.01.01')
+        with open(self.target, 'rb') as handle:
+            self.assertEqual(handle.read(), b'previous-database')
+        self.assertFalse(os.path.exists(self.staging))
+
+    def test_allow_unverified_opts_in_to_an_unchecksummed_release(self):
+        with _urlopen(), _readable():
+            call_command('download_geoip', output=self.target, release='2020.01.01', allow_unverified=True)
         with open(self.target, 'rb') as handle:
             self.assertEqual(handle.read(), PAYLOAD)
 
+    def test_checksum_error_is_not_rewrapped(self):
+        with _urlopen(), _readable(), self.assertRaises(CommandError) as ctx:
+            call_command('download_geoip', output=self.target, sha256='0' * 64)
+        self.assertNotIn('GeoIP download failed', str(ctx.exception))
+
+    def test_download_error_keeps_the_original_cause(self):
+        with (
+            patch('urllib.request.urlopen', side_effect=OSError('connection reset')),
+            self.assertRaises(CommandError) as ctx,
+        ):
+            call_command('download_geoip', output=self.target)
+        self.assertIsInstance(ctx.exception.__cause__, OSError)
+
+    def test_installed_database_is_not_world_writable(self):
+        self.addCleanup(os.umask, os.umask(0))
+        with _urlopen(), _readable():
+            call_command('download_geoip', output=self.target, sha256=DIGEST)
+        self.assertEqual(stat.S_IMODE(os.stat(self.target).st_mode), 0o644)
+
     @override_settings(NAI_SECURITY_GEOIP_SHA256='0' * 64)
     def test_settings_checksum_is_enforced(self):
-        with _urlopen(), _readable():
-            with self.assertRaises(CommandError):
-                call_command('download_geoip', output=self.target)
+        with _urlopen(), _readable(), self.assertRaises(CommandError):
+            call_command('download_geoip', output=self.target)

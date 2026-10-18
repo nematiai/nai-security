@@ -71,7 +71,7 @@ nai_security/
 | `SecuritySettings` | `security_settings` | Singleton (pk=1) config: thresholds, toggles, feature flags |
 | `SecurityLog` | `security_security_log` | Audit log for all security events (11 action types) |
 | `LoginHistory` | `security_login_history` | Per-user login tracking (country/IP/device/browser) |
-| `RateLimitRule` | `security_rate_limit_rule` | Path-based rate limit config (stub) |
+| `RateLimitRule` | `security_rate_limit_rule` | Path-prefix rate limits, enforced by `RateLimitLoggingMiddleware` |
 | `AxesProxy` | *(unmanaged)* | Proxy for django-axes integration |
 
 **⚠️ Inconsistency:** `WhitelistedUser` uses `nai_security_` prefix while all others use `security_` prefix.
@@ -95,7 +95,9 @@ Request → Exempt path? → Localhost? → Whitelisted IP? → Blocked IP? → 
 
 | Function | Purpose |
 |---|---|
-| `get_client_ip(request)` | Extract IP: X-Forwarded-For → X-Real-IP → REMOTE_ADDR |
+| `get_client_ip(request)` | Extract IP: the X-Forwarded-For entry `trusted_proxy_depth()` hops from the right, else REMOTE_ADDR. X-Real-IP is not trusted |
+| `trusted_proxy_depth()` | `NAI_SECURITY_TRUST_PROXY_HEADERS` as a proxy count; a bogus value clamps to 0 |
+| `is_local_request(request)` | True only for a loopback peer that carries no forwarded headers |
 | `get_country_from_ip(ip)` | GeoIP lookup with caching, localhost bypass |
 | `parse_user_agent(ua_string)` | Extract device_type/browser/os from UA string |
 
@@ -154,7 +156,7 @@ Incoming Request
 | `sync_services.py` | 2 lines, placeholder |
 | `management/commands/` | Empty — no CLI commands |
 | `migrations/` | Only `__init__.py` — no migrations generated |
-| `RateLimitRule` model | 19-line stub, not wired into middleware |
+| `RateLimitRule` model | enforced; fixed-window counter, so a burst across the window boundary can see up to 2x the limit |
 | `AxesProxy` model | Unmanaged proxy, minimal |
 
 ---

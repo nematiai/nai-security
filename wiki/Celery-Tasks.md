@@ -6,7 +6,7 @@ Celery is optional. Install it with:
 pip install "nai-security[celery]"
 ```
 
-That pulls `celery>=5.3,<6`. Without Celery, task callables are no-ops / unused. `[all]` does not include Celery.
+That pulls `celery>=5.6.0,<6`. Without Celery, task callables are no-ops / unused. `[all]` does not include Celery.
 
 Suggested beat schedule:
 
@@ -21,6 +21,10 @@ CELERY_BEAT_SCHEDULE = {
     "security-cleanup-expired": {
         "task": "security.cleanup_expired_blocks",
         "schedule": crontab(minute=0, hour="*"),
+    },
+    "security-cleanup-logs": {
+        "task": "security.cleanup_security_logs",
+        "schedule": crontab(minute=30, hour=3),
     },
     "security-sync-lists": {
         "task": "security.sync_security_lists",
@@ -39,6 +43,7 @@ CELERY_BEAT_SCHEDULE = {
 |------|---------|
 | `security.process_auto_blocks` | Evaluate recent events and auto-block IPs/countries |
 | `security.cleanup_expired_blocks` | Deactivate expired temporary blocks |
+| `security.cleanup_security_logs` | Delete `SecurityLog` rows older than `SecuritySettings.log_retention_days` (default 90; `0` keeps everything), in batches |
 | `security.sync_security_lists` | Refresh disposable domains / bad bots |
 | `security.generate_security_report` | Produce periodic security summary |
 

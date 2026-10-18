@@ -1,8 +1,10 @@
 import hashlib
 import os
 import urllib.request
-from django.core.management.base import BaseCommand, CommandError
+
 from django.conf import settings
+from django.core.management.base import BaseCommand, CommandError
+
 from nai_security.utils import resolve_geoip_db_path
 
 
@@ -20,14 +22,19 @@ class Command(BaseCommand):
         parser.add_argument('--output', type=str, help='Output path for the database file')
         parser.add_argument('--release', type=str, help='Release tag to download')
         parser.add_argument('--sha256', type=str, help='Expected SHA-256 of the downloaded file')
+        parser.add_argument(
+            '--allow-unverified', action='store_true', help='Install without a checksum, trusting the mirror'
+        )
 
     def handle(self, *args, **options):
-        release = (options.get('release')
-                   or getattr(settings, 'NAI_SECURITY_GEOIP_RELEASE', None)
-                   or self.DEFAULT_RELEASE)
-        expected = (options.get('sha256')
-                    or getattr(settings, 'NAI_SECURITY_GEOIP_SHA256', None)
-                    or (self.DEFAULT_SHA256 if release == self.DEFAULT_RELEASE else None))
+        release = (
+            options.get('release') or getattr(settings, 'NAI_SECURITY_GEOIP_RELEASE', None) or self.DEFAULT_RELEASE
+        )
+        expected = (
+            options.get('sha256')
+            or getattr(settings, 'NAI_SECURITY_GEOIP_SHA256', None)
+            or (self.DEFAULT_SHA256 if release == self.DEFAULT_RELEASE else None)
+        )
 
         output_path = options.get('output') or getattr(settings, 'GEOIP_PATH', None)
         output_path = resolve_geoip_db_path(output_path)
@@ -48,28 +55,38 @@ class Command(BaseCommand):
         staging = f"{output_path}.download"
         try:
             digest = self._fetch(url, staging)
-            self._verify_checksum(digest, expected)
+            self._verify_checksum(digest, expected, options.get('allow_unverified'))
             self._verify_readable(staging)
+            os.chmod(staging, 0o644)
             os.replace(staging, output_path)
+        except CommandError:
+            self._discard(staging)
+            raise
         except Exception as exc:
             self._discard(staging)
-            raise CommandError(f"GeoIP download failed, existing database left untouched: {exc}")
+            raise CommandError(f"GeoIP download failed, existing database left untouched: {exc}") from exc
 
-        self.stdout.write(self.style.SUCCESS(
-            f"Installed {output_path} ({os.path.getsize(output_path)} bytes, sha256 {digest})"))
+        self.stdout.write(
+            self.style.SUCCESS(f"Installed {output_path} ({os.path.getsize(output_path)} bytes, sha256 {digest})")
+        )
 
     def _fetch(self, url, staging):
         sha256 = hashlib.sha256()
-        with urllib.request.urlopen(url, timeout=120) as response, open(staging, 'wb') as handle:
+        with urllib.request.urlopen(url, timeout=120) as response, open(staging, 'wb') as handle:  # noqa: S310
             for chunk in iter(lambda: response.read(1 << 20), b''):
                 sha256.update(chunk)
                 handle.write(chunk)
         return sha256.hexdigest()
 
-    def _verify_checksum(self, digest, expected):
+    def _verify_checksum(self, digest, expected, allow_unverified):
         if not expected:
-            self.stdout.write(self.style.WARNING(
-                f"No expected SHA-256 for this release — downloaded UNVERIFIED. Record: {digest}"))
+            if not allow_unverified:
+                raise CommandError(
+                    "No expected SHA-256 for this release — refusing to install unverified. "
+                    f"Re-run with --sha256 {digest} once you trust those bytes, "
+                    "or with --allow-unverified."
+                )
+            self.stdout.write(self.style.WARNING(f"--allow-unverified: installed UNVERIFIED. Record: {digest}"))
             return
         if digest != expected:
             raise CommandError(f"SHA-256 mismatch: expected {expected}, got {digest}")
@@ -82,8 +99,7 @@ class Command(BaseCommand):
             self.stdout.write(self.style.WARNING("geoip2 not installed — database not opened"))
             return
         with geoip2.database.Reader(staging) as reader:
-            self.stdout.write(self.style.SUCCESS(
-                f"Readable: 8.8.8.8 -> {reader.country('8.8.8.8').country.iso_code}"))
+            self.stdout.write(self.style.SUCCESS(f"Readable: 8.8.8.8 -> {reader.country('8.8.8.8').country.iso_code}"))
 
     def _discard(self, staging):
         try:

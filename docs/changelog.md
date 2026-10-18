@@ -1,5 +1,30 @@
 # Changelog
 
+## 2026-10-14
+
+| Time | Action | Files | Details | Skill |
+|------|--------|-------|---------|-------|
+| 17:28 | modified | pyproject.toml, tests/test_dependencies.py, tests/test_dependency_imports.py | Security floors: Django `>=5.2.18,<7`, requests `>=2.33.0,<3`, celery `>=5.6.0,<6`; django-unfold `<1`; ruff 0.17; dev/docs floors raised to current releases | packages-upgrade |
+| 17:28 | modified | pyproject.toml, README.md, wiki/Installation.md, wiki/Upgrading.md | `redis` moved from core to the `[redis]` extra (part of `[all]`); `[ratelimit]` extra removed (never imported); unused dev deps dropped: hypothesis, time-machine, responses, fakeredis, model-bakery, black, pytest-xdist | packages-upgrade |
+| 17:28 | created | uv.lock, Makefile, .gitignore | uv dev setup (`uv sync --all-extras`); `make test-floors` runs the suite on Python 3.11 at the lowest declared versions; build + twine in the dev extra | packages-upgrade |
+| 17:28 | modified | nai_security/apps.py, nai_security/handlers/axes_integration.py, tests/test_axes_startup.py | Axes cooloff/expiry load on the first request instead of in `ready()` — no database query during app initialization | packages-upgrade |
+| 17:28 | modified | nai_security/tasks.py, tests/test_tasks.py | `passthrough_task` shim is tested directly, so the suite passes with Celery installed | packages-upgrade |
+| 17:28 | modified | 80 files, nai_security/user_agent.py | ruff 0.17 clean (config for Django/test/tooling idioms; broad excepts now log tracebacks) and `ruff format` (line length 120, quotes preserved); `parse_user_agent` moved to `user_agent.py`, still importable from `utils` | packages-upgrade |
+| 17:37 | modified | nai_security/admin/*.py | mypy clean (18 → 0): `@admin.display` / `@admin.action` replace `.short_description`; typed `IMPORT_EXPORT_BASES`; `type: ignore` only where mypy cannot express optional bases | manual |
+| 17:37 | created | nai_security/checks_csp.py, tests/test_checks_csp.py, nai_security/checks.py | Deploy check `nai_security.W010`: on Django 6.0+ warns when no Content-Security-Policy is sent (middleware missing or `SECURE_CSP`/`SECURE_CSP_REPORT_ONLY` empty); silent on 5.2 and with django-csp | manual |
+
+## 2026-09-05
+
+| Time | Action | Files | Details | Skill |
+|------|--------|-------|---------|-------|
+| 09:00 | created | nai_security/signatures.py, tests/test_signatures.py, tests/test_middleware_signatures.py | Injection signatures: six SQLi classes + NoSQL/GraphQL/LDAP/XPath/SSTI/XXE/HQL, matched on query string, form body, cookies, UA and Referer. Percent-decoded up to 3x and `/* */`-stripped so tamper-style obfuscation still matches. **Log-only by default.** sqlmap items 2/3/6/39 | manual |
+| 09:00 | created | nai_security/middleware/passive.py, tests/test_passive.py | `PassiveScanMiddleware` (opt-in): internal IPs, DBMS errors, stack traces, private keys, secrets in HTML comments, missing security headers. Never blocks, never edits the response, skips streaming. ZAP 3/17/33, TIDoS 57/88, w3af 7/15/35/36, sqlmap 21 | manual |
+| 09:00 | created | nai_security/checks_files.py, tests/test_checks_files.py | `W009` — `robots.txt` `Disallow:` entries naming the admin or a perimeter-blocked path. TIDoS item 35 | manual |
+| 09:00 | created | nai_security/migrations/0009_signature_and_passive_scan.py | Three `SecuritySettings` toggles + `AlterField` on `SecurityLog.action` for the two new choices (same reason as `0007`) | manual |
+| 09:00 | modified | nai_security/middleware/security.py, models/security_log.py, models/security_settings.py, admin/security_settings.py, admin/logs.py | Wire signatures into the middleware chain after path blocking; `SIGNATURE_MATCH` + `PASSIVE_ALERT` actions, severities, admin fieldsets and colours | manual |
+| 09:00 | modified | nai_security/tasks.py | `generate_security_report` rolls up the new alerts by rule id (`top_alerts`). ZAP item 18 — JSON only; SARIF is GitHub code scanning, which is `.github/**` | manual |
+| 09:00 | modified | design/features/implement.md | Catalog reconciled: 91 rows verdicted, then 12 live rows worked. TIDoS 39 / w3af 32 (SSL certificate) recorded **no-op** — TLS terminates at nginx, Django never sees the certificate | manual |
+
 ## 2026-08-31
 
 | Time | Action | Files | Details | Skill |

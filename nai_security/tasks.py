@@ -1,13 +1,19 @@
 import logging
 
+
+def passthrough_task(*args, **kwargs):
+    """Stands in for celery.shared_task when Celery is not installed."""
+
+    def decorator(func):
+        return func
+
+    return decorator(args[0]) if args and callable(args[0]) else decorator
+
+
 try:
     from celery import shared_task
 except ImportError:
-    def shared_task(*args, **kwargs):
-        """Dummy decorator when Celery is not installed."""
-        def decorator(func):
-            return func
-        return decorator(args[0]) if args and callable(args[0]) else decorator
+    shared_task = passthrough_task
 
 logger = logging.getLogger(__name__)
 
@@ -19,13 +25,13 @@ def process_auto_blocks():
     Run every 5-10 minutes.
     """
     from .services import AutoBlocker
-    
+
     try:
         result = AutoBlocker.process_recent_events()
         logger.info(f"Auto-block processing: {result}")
         return result
     except Exception as e:
-        logger.error(f"Auto-block processing failed: {e}")
+        logger.exception("Auto-block processing failed")
         return {'error': str(e)}
 
 
@@ -36,12 +42,45 @@ def cleanup_expired_blocks():
     Run hourly.
     """
     from .services import AutoBlocker
-    
+
     try:
         count = AutoBlocker.cleanup_expired_blocks()
         return {'cleaned': count}
     except Exception as e:
-        logger.error(f"Cleanup failed: {e}")
+        logger.exception("Cleanup failed")
+        return {'error': str(e)}
+
+
+@shared_task(name='security.cleanup_security_logs')
+def cleanup_security_logs(batch_size=5000):
+    """Delete security logs past the retention window.
+    Run daily.
+    """
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from .models import SecurityLog, SecuritySettings
+
+    try:
+        days = SecuritySettings.get_settings().log_retention_days
+        if not days:
+            return {'deleted': 0, 'retention_days': 0}
+
+        cutoff = timezone.now() - timedelta(days=days)
+        deleted = 0
+        while True:
+            # Bounded batches: at the rates this table is written (millions of rows a
+            # day under attack) one unbudgeted DELETE holds locks for the whole scan.
+            ids = list(SecurityLog.objects.filter(created_at__lt=cutoff).values_list('pk', flat=True)[:batch_size])
+            if not ids:
+                break
+            deleted += SecurityLog.objects.filter(pk__in=ids).delete()[0]
+            if len(ids) < batch_size:
+                break
+        return {'deleted': deleted, 'retention_days': days}
+    except Exception as e:
+        logger.exception("Security log cleanup failed")
         return {'error': str(e)}
 
 
@@ -52,12 +91,12 @@ def sync_security_lists():
     Run weekly.
     """
     from .services.sync_services import sync_all
-    
+
     try:
         result = sync_all()
         return result
     except Exception as e:
-        logger.error(f"Security sync failed: {e}")
+        logger.exception("Security sync failed")
         return {'error': str(e)}
 
 
@@ -67,30 +106,30 @@ def generate_security_report():
     Generate daily security report.
     Run daily.
     """
-    from django.utils import timezone
     from datetime import timedelta
+
     from django.db.models import Count
-    from .models import SecurityLog, BlockedIP, LoginHistory
-    
+    from django.utils import timezone
+
+    from .models import BlockedIP, LoginHistory, SecurityLog
+
     try:
         yesterday = timezone.now() - timedelta(days=1)
-        
+
         # Get stats
         total_blocks = SecurityLog.objects.filter(created_at__gte=yesterday).count()
-        
+
         blocks_by_action = dict(
-            SecurityLog.objects.filter(created_at__gte=yesterday)
-            .values_list('action')
-            .annotate(count=Count('id'))
+            SecurityLog.objects.filter(created_at__gte=yesterday).values_list('action').annotate(count=Count('id'))
         )
-        
+
         top_blocked_ips = list(
             SecurityLog.objects.filter(created_at__gte=yesterday)
             .values('ip_address')
             .annotate(count=Count('id'))
             .order_by('-count')[:10]
         )
-        
+
         top_blocked_countries = list(
             SecurityLog.objects.filter(created_at__gte=yesterday)
             .exclude(country_code='')
@@ -98,17 +137,21 @@ def generate_security_report():
             .annotate(count=Count('id'))
             .order_by('-count')[:10]
         )
-        
-        new_auto_blocks = BlockedIP.objects.filter(
-            is_auto_blocked=True,
-            created_at__gte=yesterday
-        ).count()
-        
-        suspicious_logins = LoginHistory.objects.filter(
-            is_suspicious=True,
-            created_at__gte=yesterday
-        ).count()
-        
+
+        new_auto_blocks = BlockedIP.objects.filter(is_auto_blocked=True, created_at__gte=yesterday).count()
+
+        suspicious_logins = LoginHistory.objects.filter(is_suspicious=True, created_at__gte=yesterday).count()
+
+        top_alerts = list(
+            SecurityLog.objects.filter(
+                created_at__gte=yesterday,
+                action__in=('SIGNATURE_MATCH', 'PASSIVE_ALERT'),
+            )
+            .values('action', 'details', 'severity')
+            .annotate(count=Count('id'))
+            .order_by('-count')[:20]
+        )
+
         report = {
             'period': 'last_24h',
             'total_blocks': total_blocks,
@@ -117,14 +160,15 @@ def generate_security_report():
             'top_blocked_countries': top_blocked_countries,
             'new_auto_blocks': new_auto_blocks,
             'suspicious_logins': suspicious_logins,
+            'top_alerts': top_alerts,
         }
-        
+
         logger.info(f"Security report: {report}")
-        
+
         # TODO: Send report via email/Telegram if configured
-        
+
         return report
-        
+
     except Exception as e:
-        logger.error(f"Report generation failed: {e}")
+        logger.exception("Report generation failed")
         return {'error': str(e)}

@@ -18,19 +18,21 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         from nai_security.services.sync_services import (
-            DisposableDomainSync, BadBotSync, sync_all
+            BadBotSync,
+            DisposableDomainSync,
+            sync_all,
         )
 
         if options['domains_only']:
             self.stdout.write("Syncing disposable email domains...")
             result = DisposableDomainSync.sync()
             self.stdout.write(self.style.SUCCESS(f"Result: {result}"))
-        
+
         elif options['bots_only']:
             self.stdout.write("Syncing bad bot user agents...")
             result = BadBotSync.sync()
             self.stdout.write(self.style.SUCCESS(f"Result: {result}"))
-        
+
         else:
             self.stdout.write("Syncing all security lists...")
             result = sync_all()

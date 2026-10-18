@@ -6,15 +6,9 @@ class WhitelistedIP(models.Model):
     """IP addresses that bypass all security checks."""
 
     ip_address = models.GenericIPAddressField(
-        unique=True,
-        db_index=True,
-        help_text="IP address to whitelist (IPv4 or IPv6)"
+        unique=True, db_index=True, help_text="IP address to whitelist (IPv4 or IPv6)"
     )
-    description = models.CharField(
-        max_length=255,
-        blank=True,
-        help_text="e.g., Office IP, VPN, Load Balancer"
-    )
+    description = models.CharField(max_length=255, blank=True, help_text="e.g., Office IP, VPN, Load Balancer")
     is_active = models.BooleanField(default=True, db_index=True)
     created_by = models.CharField(max_length=100, blank=True, help_text="Who added this")
     created_at = models.DateTimeField(auto_now_add=True)
@@ -41,7 +35,4 @@ class WhitelistedIP(models.Model):
     @classmethod
     def is_whitelisted(cls, ip_address: str) -> bool:
         """Check if IP is whitelisted."""
-        return cls.objects.filter(
-            ip_address=ip_address,
-            is_active=True
-        ).exists()
+        return cls.objects.filter(ip_address=ip_address, is_active=True).exists()

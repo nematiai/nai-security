@@ -38,7 +38,7 @@ These are typically read-only in admin.
 
 ## Rate limits
 
-`RateLimitRule` stores custom rules if you use them in your project. Enforcement still depends on your rate-limit stack (e.g. django-ratelimit).
+`RateLimitRule` rows are enforced by `RateLimitLoggingMiddleware`: a request past the limit gets a **429**. Limits are per client IP over a fixed window, the longest matching path prefix wins, and django-ratelimit's per-view decorators are unaffected.
 
 ## Import / export
 
