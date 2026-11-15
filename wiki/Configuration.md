@@ -6,7 +6,7 @@
 |---------|----------|-------------|
 | `GEOIP_PATH` | Recommended | Path to the GeoLite2/GeoIP2 Country `.mmdb` **file**, or a **directory** containing `GeoLite2-Country.mmdb` |
 | `NAI_SECURITY_EXEMPT_PATHS` | Optional | Paths that skip security middleware checks |
-| `NAI_SECURITY_TRUST_PROXY_HEADERS` | Optional | If `True`, trust `X-Forwarded-For` / `X-Real-IP`. Default `False` (clients cannot spoof IP) |
+| `NAI_SECURITY_TRUSTED_PROXY_COUNT` | Required behind a proxy | Number of reverse proxies in front of Django. The client IP is the Nth `X-Forwarded-For` entry from the right. Default `0` (forwarded headers ignored). `X-Real-IP` is never read |
 
 ### Exempt paths
 

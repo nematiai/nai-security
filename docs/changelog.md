@@ -1,5 +1,33 @@
 # Changelog
 
+## 2026-11-15
+
+| Time | Action | Files | Details | Skill |
+|------|--------|-------|---------|-------|
+| 13:25 | modified | CLAUDE.md | Rule: no Claude co-author trailers or attribution in commits/PRs | manual |
+
+## 2026-11-12
+
+**1.20.0 — SECURITY: client IP no longer taken from the client-controlled end of X-Forwarded-For.**
+
+| Time | Action | Files | Details | Skill |
+|------|--------|-------|---------|-------|
+| 12:19 | created | docs/plans/2026-11-12-client-ip-spoofing.md | Plan for the proxy-header fix (#25) | manual |
+| 12:19 | modified | nai_security/utils.py, nai_security/apps.py | `NAI_SECURITY_TRUSTED_PROXY_COUNT` replaces `NAI_SECURITY_TRUST_PROXY_HEADERS`; Nth-from-right XFF entry; X-Real-IP dropped; legacy setting fails at `ready()` | manual |
+| 12:19 | modified | tests/test_utils.py | Proxy tests rewritten: spoofed leftmost entry, 2-proxy chain, short chain, invalid count, legacy setting | manual |
+| 12:19 | modified | pyproject.toml, nai_security/__init__.py, tests/test_dependencies.py | Version 1.20.0 | manual |
+| 12:19 | modified | README.md, tools/prepare_docs.py, wiki/Configuration.md, wiki/Upgrading.md | New setting documented, 1.20.0 upgrade note | manual |
+| 12:19 | modified | docs/issues.md | Added #25 | manual |
+
+## 2026-11-09
+
+| Time | Action | Files | Details | Skill |
+|------|--------|-------|---------|-------|
+| 19:52 | created | docs/plans/2026-11-09-admin-package-split.md | Plan for splitting admin.py into a package | manual |
+| 19:52 | deleted | nai_security/admin.py | 364-line module over the 200-line limit (#24) | manual |
+| 19:52 | created | nai_security/admin/__init__.py, base.py, axes.py, blocking.py, access.py, logs.py, security_settings.py | Same ModelAdmins moved unchanged; registry identical before/after; 292 tests pass | manual |
+| 19:52 | modified | docs/issues.md | Linked admin.py split to #24, awaiting approval | manual |
+
 ## 2026-09-08
 
 **1.19.0 — SECURITY: whitelist no longer disables brute-force lockout wholesale.**

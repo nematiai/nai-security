@@ -1,9 +1,13 @@
 # Upgrading
 
 ```bash
-pip install -U "nai-security==1.18.0"
+pip install -U "nai-security==1.20.0"
 python manage.py migrate
 ```
+
+## 1.20.0
+
+**Security fix — breaking behind a reverse proxy.** `NAI_SECURITY_TRUST_PROXY_HEADERS` is removed: it trusted the client-controlled leftmost `X-Forwarded-For` entry. Startup raises `ImproperlyConfigured` while it is set. Replace it with `NAI_SECURITY_TRUSTED_PROXY_COUNT` (1 for nginx, 2 for CDN + nginx). The client IP is the Nth entry from the right, `REMOTE_ADDR` if the header is shorter. `X-Real-IP` is no longer read.
 
 ## 1.18.0
 

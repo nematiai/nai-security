@@ -89,9 +89,9 @@ GEOIP_PATH = "/path/to/GeoLite2-Country.mmdb"
 # Optional: override default exempt paths (default: /health/, /ready/, /favicon.ico)
 NAI_SECURITY_EXEMPT_PATHS = ["/health/", "/health", "/ready/", "/ready", "/favicon.ico"]
 
-# Required if you sit behind a reverse proxy. Default False: ignore X-Forwarded-For / X-Real-IP
-# so clients cannot spoof their IP.
-NAI_SECURITY_TRUST_PROXY_HEADERS = True
+# Required if you sit behind reverse proxies: how many sit in front of Django
+# (e.g. 1 for nginx, 2 for a CDN + nginx). Default 0: X-Forwarded-For is ignored.
+NAI_SECURITY_TRUSTED_PROXY_COUNT = 1
 ```
 
 ### 4. Run Migrations
@@ -157,7 +157,7 @@ All changes take effect immediately — no server restart required.
 
 `DynamicAxesHandler` short-circuits all axes checks (`is_allowed`, `is_locked`, `user_login_failed`) when the request matches **any** active whitelist:
 
-- The client IP (`REMOTE_ADDR`, or `X-Forwarded-For` / `X-Real-IP` when `NAI_SECURITY_TRUST_PROXY_HEADERS=True`) appears in `WhitelistedIP` — bypass works even when the request has no credentials (e.g. `GET /login/`).
+- The client IP (`REMOTE_ADDR`, or the Nth-from-right `X-Forwarded-For` entry when `NAI_SECURITY_TRUSTED_PROXY_COUNT=N`) appears in `WhitelistedIP` — bypass works even when the request has no credentials (e.g. `GET /login/`).
 - The login username/email resolves to a user with an active `WhitelistedUser` row whose `exemption_type` **covers lockout** — that is `lockout` or `all`. A row scoped to `rate_limit`, `ip_block` or `geo_block` controls middleware-level bypasses only and does **not** disable brute-force lockout.
 - Username lookup tolerates `USERNAME_FIELD='username'` deployments where the login form posts an email — falls back to `email__iexact` automatically.
 
@@ -231,6 +231,25 @@ Exempt specific users from security checks via the admin panel or ORM:
 Exemptions support optional expiration (`expires_at`) and can be toggled via `is_active`.
 
 > **Axes lockout note:** a `WhitelistedUser` row exempts the user from django-axes lockout only when its `exemption_type` is `lockout` or `all`. Other types (`rate_limit`, `ip_block`, `geo_block`) affect the `SecurityMiddleware` checks only. Changed in 1.19.0 — see [Axes Integration → Whitelist bypass](#whitelist-bypass).
+
+## Upgrading to 1.20.0
+
+**Security fix — breaking for every deployment behind a reverse proxy.**
+`NAI_SECURITY_TRUST_PROXY_HEADERS` is removed. It trusted the leftmost `X-Forwarded-For`
+entry, which the client controls. Startup now fails with `ImproperlyConfigured` while the
+old setting is present.
+
+Replace it with the number of reverse proxies in front of Django:
+
+```python
+NAI_SECURITY_TRUSTED_PROXY_COUNT = 1   # nginx only
+NAI_SECURITY_TRUSTED_PROXY_COUNT = 2   # CDN + nginx
+```
+
+The client IP is the Nth `X-Forwarded-For` entry from the right. If the header has fewer
+entries than N, `REMOTE_ADDR` is used. `X-Real-IP` is no longer read. Set the count
+exactly: too low returns a proxy address for every client, too high returns a
+client-supplied value.
 
 ## Upgrading to 1.19.0
 

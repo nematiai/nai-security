@@ -2,6 +2,7 @@ import os
 from unittest.mock import MagicMock, patch
 
 from django.core.cache import cache
+from django.core.exceptions import ImproperlyConfigured
 from django.test import RequestFactory, TestCase, override_settings
 
 from nai_security.paths import is_dangerous_path
@@ -38,46 +39,64 @@ class GetClientIPTest(TestCase):
         )
         self.assertEqual(get_client_ip(request), '1.2.3.4')
 
-    @override_settings(NAI_SECURITY_TRUST_PROXY_HEADERS=True)
-    def test_x_forwarded_for_single(self):
+    @override_settings(NAI_SECURITY_TRUSTED_PROXY_COUNT=1)
+    def test_one_proxy_single_entry(self):
+        request = self._make_request(HTTP_X_FORWARDED_FOR='5.6.7.8', REMOTE_ADDR='10.0.0.1')
+        self.assertEqual(get_client_ip(request), '5.6.7.8')
+
+    @override_settings(NAI_SECURITY_TRUSTED_PROXY_COUNT=1)
+    def test_one_proxy_ignores_client_supplied_entries(self):
         request = self._make_request(
-            HTTP_X_FORWARDED_FOR='5.6.7.8',
-            REMOTE_ADDR='127.0.0.1',
+            HTTP_X_FORWARDED_FOR='127.0.0.1, 5.6.7.8',
+            REMOTE_ADDR='10.0.0.1',
         )
         self.assertEqual(get_client_ip(request), '5.6.7.8')
 
-    @override_settings(NAI_SECURITY_TRUST_PROXY_HEADERS=True)
-    def test_x_forwarded_for_chain(self):
+    @override_settings(NAI_SECURITY_TRUSTED_PROXY_COUNT=2)
+    def test_two_proxies_take_second_from_right(self):
         request = self._make_request(
-            HTTP_X_FORWARDED_FOR='5.6.7.8, 10.0.0.1, 10.0.0.2',
-            REMOTE_ADDR='127.0.0.1',
+            HTTP_X_FORWARDED_FOR='1.1.1.1, 5.6.7.8, 172.16.0.5',
+            REMOTE_ADDR='10.0.0.1',
         )
         self.assertEqual(get_client_ip(request), '5.6.7.8')
 
-    @override_settings(NAI_SECURITY_TRUST_PROXY_HEADERS=True)
-    def test_x_forwarded_for_with_spaces(self):
-        request = self._make_request(
-            HTTP_X_FORWARDED_FOR='  9.9.9.9 , 10.0.0.1',
-            REMOTE_ADDR='127.0.0.1',
-        )
+    @override_settings(NAI_SECURITY_TRUSTED_PROXY_COUNT=1)
+    def test_strips_spaces_and_empty_entries(self):
+        request = self._make_request(HTTP_X_FORWARDED_FOR=' 1.1.1.1 ,, 9.9.9.9 , ', REMOTE_ADDR='10.0.0.1')
         self.assertEqual(get_client_ip(request), '9.9.9.9')
 
-    @override_settings(NAI_SECURITY_TRUST_PROXY_HEADERS=True)
-    def test_x_real_ip(self):
-        request = self._make_request(
-            HTTP_X_REAL_IP='3.3.3.3',
-            REMOTE_ADDR='127.0.0.1',
-        )
-        self.assertEqual(get_client_ip(request), '3.3.3.3')
+    @override_settings(NAI_SECURITY_TRUSTED_PROXY_COUNT=2)
+    def test_chain_shorter_than_count_falls_back_to_remote_addr(self):
+        request = self._make_request(HTTP_X_FORWARDED_FOR='5.6.7.8', REMOTE_ADDR='10.0.0.1')
+        self.assertEqual(get_client_ip(request), '10.0.0.1')
+
+    @override_settings(NAI_SECURITY_TRUSTED_PROXY_COUNT=1)
+    def test_missing_header_falls_back_to_remote_addr(self):
+        request = self._make_request(REMOTE_ADDR='10.0.0.1')
+        self.assertEqual(get_client_ip(request), '10.0.0.1')
+
+    @override_settings(NAI_SECURITY_TRUSTED_PROXY_COUNT=1)
+    def test_x_real_ip_is_ignored(self):
+        request = self._make_request(HTTP_X_REAL_IP='3.3.3.3', REMOTE_ADDR='10.0.0.1')
+        self.assertEqual(get_client_ip(request), '10.0.0.1')
+
+    def test_invalid_count_raises(self):
+        for bad in (True, -1, '1', 1.0, None):
+            with self.subTest(bad=bad), override_settings(NAI_SECURITY_TRUSTED_PROXY_COUNT=bad):
+                with self.assertRaises(ImproperlyConfigured):
+                    get_client_ip(self._make_request(REMOTE_ADDR='1.2.3.4'))
+
+    def test_removed_legacy_setting_raises(self):
+        for value in (True, False):
+            with self.subTest(value=value), override_settings(NAI_SECURITY_TRUST_PROXY_HEADERS=value):
+                with self.assertRaisesMessage(ImproperlyConfigured, 'NAI_SECURITY_TRUSTED_PROXY_COUNT'):
+                    get_client_ip(self._make_request(REMOTE_ADDR='1.2.3.4'))
 
     @override_settings(NAI_SECURITY_TRUST_PROXY_HEADERS=True)
-    def test_x_forwarded_for_takes_priority_over_x_real_ip(self):
-        request = self._make_request(
-            HTTP_X_FORWARDED_FOR='1.1.1.1',
-            HTTP_X_REAL_IP='2.2.2.2',
-            REMOTE_ADDR='127.0.0.1',
-        )
-        self.assertEqual(get_client_ip(request), '1.1.1.1')
+    def test_app_ready_fails_on_legacy_setting(self):
+        from django.apps import apps
+        with self.assertRaises(ImproperlyConfigured):
+            apps.get_app_config('nai_security').ready()
 
     def test_fallback_to_default(self):
         request = self._make_request()

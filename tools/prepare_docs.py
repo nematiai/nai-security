@@ -18,7 +18,7 @@ WIKI_LINK = re.compile(r"\[\[([^\]|#]+)(?:#[^\]|]+)?(?:\|([^\]]+))?\]\]")
 PAGE_META = {
     "index.md": "Django security package for IP, country, email, and user-agent blocking, GeoIP, rate-limit logging, and django-axes lockout.",
     "Installation.md": "Install nai-security, add middleware after AuthenticationMiddleware, configure GeoIP, and migrate.",
-    "Configuration.md": "Django settings for nai-security: GEOIP_PATH, exempt paths, NAI_SECURITY_TRUST_PROXY_HEADERS, and admin SecuritySettings.",
+    "Configuration.md": "Django settings for nai-security: GEOIP_PATH, exempt paths, NAI_SECURITY_TRUSTED_PROXY_COUNT, and admin SecuritySettings.",
     "Admin-Guide.md": "Manage blocked IPs, countries, emails, user agents, whitelist, login history, and SecuritySettings in Django admin.",
     "Axes-Integration.md": "Use DynamicAxesHandler so django-axes failure limits, cooloff, and attempt expiry are controlled from SecuritySettings.",
     "Whitelisting.md": "Exempt IPs and users from nai-security middleware and django-axes lockout.",

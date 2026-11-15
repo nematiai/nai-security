@@ -2,6 +2,7 @@ import logging
 import os
 from django.conf import settings
 from django.core.cache import cache
+from django.core.exceptions import ImproperlyConfigured
 
 logger = logging.getLogger(__name__)
 
@@ -12,22 +13,22 @@ _geoip_reader = None
 def get_geoip_reader():
     """Get or create GeoIP2 reader instance."""
     global _geoip_reader
-    
+
     if _geoip_reader is not None:
         return _geoip_reader
-    
+
     try:
         import geoip2.database
         geoip_path = resolve_geoip_db_path(getattr(settings, 'GEOIP_PATH', None))
-        
+
         if not geoip_path:
             logger.warning("GEOIP_PATH not configured in settings")
             return None
-        
+
         _geoip_reader = geoip2.database.Reader(geoip_path)
         logger.info(f"GeoIP database loaded from {geoip_path}")
         return _geoip_reader
-        
+
     except FileNotFoundError:
         logger.error(f"GeoIP database not found at {geoip_path}")
         return None
@@ -40,16 +41,16 @@ def get_country_from_ip(ip_address: str) -> str | None:
     """Get country code from IP address."""
     if not ip_address or ip_address in ('127.0.0.1', 'localhost', '::1'):
         return None
-    
+
     cache_key = f"geoip_country:{ip_address}"
     cached = cache.get(cache_key)
     if cached is not None:
         return cached if cached != '__NONE__' else None
-    
+
     reader = get_geoip_reader()
     if reader is None:
         return None
-    
+
     try:
         response = reader.country(ip_address)
         country_code = response.country.iso_code
@@ -70,21 +71,34 @@ def resolve_geoip_db_path(path: str | None) -> str | None:
     return path
 
 
+def get_trusted_proxy_count() -> int:
+    if hasattr(settings, 'NAI_SECURITY_TRUST_PROXY_HEADERS'):
+        raise ImproperlyConfigured(
+            "NAI_SECURITY_TRUST_PROXY_HEADERS was removed in 1.20.0. Delete it and set "
+            "NAI_SECURITY_TRUSTED_PROXY_COUNT to the number of reverse proxies in front of Django."
+        )
+    count = getattr(settings, 'NAI_SECURITY_TRUSTED_PROXY_COUNT', 0)
+    if isinstance(count, bool) or not isinstance(count, int) or count < 0:
+        raise ImproperlyConfigured("NAI_SECURITY_TRUSTED_PROXY_COUNT must be an int >= 0.")
+    return count
+
+
 def get_client_ip(request) -> str:
     """
     Extract client IP.
 
-    Forwarded headers (X-Forwarded-For, X-Real-IP) are ignored unless
-    NAI_SECURITY_TRUST_PROXY_HEADERS is True. Default is False so clients
-    cannot spoof their IP to bypass blocks or poison whitelist checks.
+    X-Forwarded-For is read only when NAI_SECURITY_TRUSTED_PROXY_COUNT > 0, and then
+    from the right: each trusted proxy appends one entry, so entries left of the
+    Nth-from-right were supplied by the client and can be spoofed.
     """
     remote = request.META.get('REMOTE_ADDR') or '127.0.0.1'
-    if not getattr(settings, 'NAI_SECURITY_TRUST_PROXY_HEADERS', False):
+    count = get_trusted_proxy_count()
+    if count == 0:
         return remote
-    x_forwarded_for = request.META.get('HTTP_X_FORWARDED_FOR')
-    if x_forwarded_for:
-        return x_forwarded_for.split(',')[0].strip()
-    return request.META.get('HTTP_X_REAL_IP') or remote
+    forwarded = [ip.strip() for ip in request.META.get('HTTP_X_FORWARDED_FOR', '').split(',') if ip.strip()]
+    if len(forwarded) < count:
+        return remote
+    return forwarded[-count]
 
 
 def parse_user_agent(user_agent: str) -> dict:
@@ -94,12 +108,12 @@ def parse_user_agent(user_agent: str) -> dict:
         'browser': '',
         'os': '',
     }
-    
+
     if not user_agent:
         return result
-    
+
     ua_lower = user_agent.lower()
-    
+
     # Device type
     if any(x in ua_lower for x in ['mobile', 'android', 'iphone', 'ipad']):
         if 'ipad' in ua_lower or 'tablet' in ua_lower:
@@ -108,7 +122,7 @@ def parse_user_agent(user_agent: str) -> dict:
             result['device_type'] = 'mobile'
     else:
         result['device_type'] = 'desktop'
-    
+
     # Browser (order matters — specific before generic)
     if 'edg' in ua_lower:
         result['browser'] = 'Edge'
@@ -132,7 +146,7 @@ def parse_user_agent(user_agent: str) -> dict:
         result['os'] = 'macOS'
     elif 'linux' in ua_lower:
         result['os'] = 'Linux'
-    
+
     return result
 
 

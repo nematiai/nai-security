@@ -8,6 +8,9 @@ class NaiSecurityConfig(AppConfig):
 
     def ready(self):
         from . import checks, signals  # noqa: F401
+        from .utils import get_trusted_proxy_count
+
+        get_trusted_proxy_count()
 
         if apps.is_installed('axes'):
             from .handlers.axes_integration import DynamicAxesHandler
