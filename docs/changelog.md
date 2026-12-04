@@ -2,6 +2,17 @@
 
 ## 2026-12-04
 
+**2.2.0 — opt-in instant IP blocks: leak-path probe and username spray.** Migration `0011`.
+
+| Time | Action | Files | Details | Skill |
+|------|--------|-------|---------|-------|
+| — | modified | nai_security/services/auto_blocker.py | `AutoBlocker.block_ip()` extracted from `check_and_block_ip` (now its first caller); never blocks loopback or `0.0.0.0` (a misconfigured proxy resolves every client there), and renews a block that expired but was not yet cleaned up — the old check treated it as still blocked | continue |
+| — | created | nai_security/models/security_settings.py, nai_security/migrations/0011_securitysettings_auto_block_probes.py, nai_security/admin/security_settings.py | `auto_block_path_probe` (default off), `auto_block_spray_usernames` (default 0 = off), `auto_block_spray_window_minutes` (default 10) | continue |
+| — | modified | nai_security/middleware/security.py, nai_security/signals.py | First leak-path request blocks the IP unless the user holds an exemption; `user_login_failed` receiver counts distinct usernames per IP in the cache (SHA-256 prefixes, never the names) and blocks at the threshold. Neither fires for a request another page made the browser send (`Sec-Fetch-Site`): an `<img src="/.env">` on any site would otherwise block every visitor who loads it | continue |
+| — | created | Makefile, tools/release.py, tools/release_env.py, tools/release_publish.py, tests/test_release_env.py | `make build-pip`: one command that syncs the venv, refuses a dirty tree or a version already on PyPI, verifies the token, runs the suite, rebuilds this version's artifacts, uploads, then tags `v<version>` and pushes the tag. `run_tests()` shared with `make release` | continue |
+| — | modified | pyproject.toml, nai_security/__init__.py, tests/test_dependency_imports.py, uv.lock, mkdocs.yml, wiki/Home.md, wiki/upgrading/2.2.0.md, wiki/Upgrading.md | Version 2.2.0 and its upgrade page | continue |
+| — | created | tests/test_auto_block_probes.py, tests/test_admin.py, wiki/Admin-Guide.md | 21 tests (20 rules + admin form shows the fields); admin guide documents the three settings and the proxy prerequisite | continue |
+
 **2.1.0 — SECURITY: a whitelist row no longer disables brute-force lockout wholesale.** Port of `02fdef7` (1.19.0 line, never released) onto 2.0.0.
 
 | Time | Action | Files | Details | Skill |

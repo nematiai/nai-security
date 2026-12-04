@@ -1,11 +1,16 @@
+import hashlib
 import logging
+import time
 
 from django.apps import apps
-from django.contrib.auth.signals import user_logged_in
+from django.contrib.auth import get_user_model
+from django.contrib.auth.signals import user_logged_in, user_login_failed
+from django.core.cache import cache
 from django.dispatch import receiver
 from django.utils import timezone
 
 from .models import LoginHistory, SecurityLog, SecuritySettings
+from .services.auto_blocker import AutoBlocker
 from .utils import get_client_ip, get_country_from_ip, parse_user_agent
 
 logger = logging.getLogger(__name__)
@@ -82,6 +87,36 @@ def log_successful_login(sender, request, user, **kwargs):
 
     except Exception:
         logger.exception("Error logging login")
+
+
+@receiver(user_login_failed)
+def block_username_spray(sender, credentials, request=None, **kwargs):
+    """Block an IP that fails logins for auto_block_spray_usernames different usernames
+    within the window; axes locks per username, so a spray across accounts never trips it."""
+    if request is None or request.headers.get('Sec-Fetch-Site') in ('cross-site', 'same-site'):
+        return
+    try:
+        settings = SecuritySettings.get_settings()
+        if not settings.auto_block_spray_usernames:
+            return
+        keys = ('username', 'email', get_user_model().USERNAME_FIELD)
+        username = next((str(credentials[k]) for k in keys if credentials.get(k)), '').strip().lower()
+        if not username:
+            return
+        ip_address = get_client_ip(request)
+        window = settings.auto_block_spray_window_minutes * 60
+        cache_key = f"sec_spray:{ip_address}"
+        now = time.time()
+        seen = {h: t for h, t in (cache.get(cache_key) or {}).items() if now - t < window}
+        seen[hashlib.sha256(username.encode()).hexdigest()[:16]] = now
+        if len(seen) < settings.auto_block_spray_usernames:
+            cache.set(cache_key, seen, window)
+            return
+        cache.delete(cache_key)
+        minutes = settings.auto_block_spray_window_minutes
+        AutoBlocker.block_ip(ip_address, f"Username spray: {len(seen)} usernames in {minutes} min", len(seen))
+    except Exception:
+        logger.exception("Username spray check failed")
 
 
 # Django-axes signal integration

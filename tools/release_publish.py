@@ -12,10 +12,12 @@ from release_env import (
     ROOT,
     VENV_TWINE,
     ask_yes,
+    assert_publishable,
     current_version,
     load_dotenv,
     python_bin,
     run,
+    run_tests,
 )
 
 
@@ -112,6 +114,22 @@ def publish_pypi() -> None:
     env["TWINE_PASSWORD"] = token
     twine = str(VENV_TWINE if VENV_TWINE.exists() else "twine")
     run([twine, "upload", "--skip-existing", *[str(p) for p in artifacts]], env=env)
+
+
+def build_and_publish() -> None:
+    name, version = package_name(), current_version()
+    assert_publishable(name, version)
+    verify_pypi_token()
+    run_tests()
+    for stale in DIST.glob(f"nai_security-{version}*"):
+        stale.unlink()
+    build_artifacts()
+    publish_pypi()
+    tag = f"v{version}"
+    if run(["git", "rev-parse", "-q", "--verify", f"refs/tags/{tag}"], check=False) != 0:
+        run(["git", "tag", "-a", tag, "-m", f"Release {version}"])
+        run(["git", "push", "origin", tag])
+    print(f"Published https://pypi.org/project/{name}/{version}/")
 
 
 def git_release(new_version: str, message: str) -> None:

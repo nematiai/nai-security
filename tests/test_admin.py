@@ -44,6 +44,13 @@ class AdminAccessTest(TestCase):
         response = self.client.get('/admin/nai_security/securitysettings/')
         self.assertEqual(response.status_code, 200)
 
+    def test_security_settings_form_shows_the_auto_block_probe_fields(self):
+        SecuritySettings.get_settings().save()
+        response = self.client.get('/admin/nai_security/securitysettings/1/change/')
+        self.assertEqual(response.status_code, 200)
+        for field in ('auto_block_path_probe', 'auto_block_spray_usernames', 'auto_block_spray_window_minutes'):
+            self.assertContains(response, f'name="{field}"')
+
     def test_blocked_ip_changelist(self):
         response = self.client.get('/admin/nai_security/blockedip/')
         self.assertEqual(response.status_code, 200)

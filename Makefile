@@ -7,6 +7,7 @@
 #   make test-floors  Run pytest on Python 3.11 at the lowest declared versions
 #   make build     Build sdist/wheel + twine check
 #   make publish   API check, then upload current version to PyPI
+#   make build-pip One command: sync venv, test, build, upload the pyproject version to PyPI, tag it
 #   make version   Show current version
 #   make wiki      Publish wiki/*.md to GitHub Wiki
 #   make docs      Build GitHub Pages site locally (MkDocs)
@@ -14,7 +15,7 @@
 PYTHON ?= .venv/bin/python
 PYTEST ?= .venv/bin/pytest
 
-.PHONY: help check release test test-floors build publish version bump wiki docs docs-serve ensure-venv
+.PHONY: help check release test test-floors build build-pip publish version bump wiki docs docs-serve ensure-venv
 
 help:
 	@echo "Targets:"
@@ -25,6 +26,7 @@ help:
 	@echo "  make test-floors  Run pytest on Python 3.11 at the lowest declared versions"
 	@echo "  make build     Build sdist/wheel and run twine check"
 	@echo "  make publish   Verify API token, then upload current version to PyPI"
+	@echo "  make build-pip Sync venv, test, build, upload the pyproject version to PyPI, tag it"
 	@echo "  make wiki      Publish wiki/*.md pages to GitHub Wiki"
 	@echo "  make docs      Prepare wiki + build MkDocs site/ locally"
 	@echo "  make version   Print current version"
@@ -55,6 +57,11 @@ test-floors:
 
 build: ensure-venv
 	@$(PYTHON) tools/release.py build
+
+# Refuses a dirty tree or a version already on PyPI before any network upload.
+build-pip:
+	uv sync -q --all-extras --frozen
+	@$(PYTHON) tools/release.py build-pip
 
 # Always verify API token before upload.
 publish: check

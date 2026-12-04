@@ -9,6 +9,13 @@ Singleton row controlling global toggles and thresholds:
 - IP / country / UA blocking on/off
 - Path blocking on/off (dotfiles and leak paths — `/.git`, `/.env`, `/server-status`)
 - Auto-block thresholds and durations
+- Opt-in instant blocks, each for the auto-block duration and never for a whitelisted or loopback IP:
+  `auto_block_path_probe` (first request to a leak path) and `auto_block_spray_usernames` (one IP failing
+  logins for that many different usernames within `auto_block_spray_window_minutes`; counted in the
+  Django cache, so use Redis when running several workers). A request another page made the browser send
+  (`Sec-Fetch-Site` other than `none` for a probe, `cross-site`/`same-site` for a login) never triggers a block.
+  Set the proxy settings first: behind a proxy whose headers are not trusted, every client looks like the
+  proxy's address, and one probe blocks the whole site
 - Suspicious login alerts
 - List sync options
 - Axes login attempt / cooloff / attempt expiry

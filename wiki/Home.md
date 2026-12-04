@@ -4,7 +4,7 @@ Django security package for IP / country / email / domain / user-agent blocking,
 
 **Docs:** https://nematiai.github.io/nai-security/  
 **PyPI:** https://pypi.org/project/nai-security/  
-**Current release:** `2.1.0`  
+**Current release:** `2.2.0`  
 **Repo:** https://github.com/nematiai/nai-security  
 **NEMATI AI:** https://nemati.ai
 
@@ -61,10 +61,11 @@ Then open Django admin → **Security Settings** and enable the checks you need.
 - Logs rate-limit hits (works with django-ratelimit)
 - Tracks login history + suspicious login signals
 - Auto-blocks noisy IPs/countries from security events
+- Opt-in instant IP blocks on a leak-path probe or a username spray
 - Blocks scanner probes for dotfiles and leak paths (`/.git`, `/.env`, `/server-status`)
 - Optional django-axes handler with admin-controlled limits
 
-## Support matrix (2.1.0)
+## Support matrix (2.2.0)
 
 **Required:** Django >= 5.2, geoip2 >= 5,<6, redis >= 5,<9, requests >= 2.32.4  
 
