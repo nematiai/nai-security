@@ -14,8 +14,11 @@ class WhitelistedUser(models.Model):
         ('rate_limit', 'Rate Limiting Only'),
         ('ip_block', 'IP Blocking Only'),
         ('geo_block', 'Country/Geo Blocking Only'),
+        ('lockout', 'Login Lockout Only'),
         ('all', 'All Security Checks'),
     ]
+
+    LOCKOUT = 'lockout'
 
     user = models.OneToOneField(
         settings.AUTH_USER_MODEL,
@@ -51,8 +54,11 @@ class WhitelistedUser(models.Model):
         """
         Clear any active axes lockout for this user. Called on save() when the
         whitelist is active so adding a user immediately unlocks them — not just
-        permits future logins. exemption_type is ignored: axes bypass is binary.
+        permits future logins. Only 'lockout' or 'all' qualifies; a rate_limit,
+        ip_block or geo_block row must never clear a lockout.
         """
+        if self.exemption_type not in (self.LOCKOUT, 'all'):
+            return
         try:
             from axes.utils import reset
         except ImportError:

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nai-security"
-version = "2.0.0"
+version = "2.1.0"
 description = "Django security app - IP/email/country blocking, rate limiting, login tracking, auto-blocking"
 readme = "README.md"
 license = "MIT"
@@ -45,31 +45,32 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-axes = ["django-axes>=8.3.1,<9.0"]
-import-export = ["django-import-export>=4.0,<5"]
+axes = ["django-axes>=8.3.1,<10"]
+import-export = ["django-import-export>=4.3.2,<5", "tablib>=3.10.0"]
 unfold = ["django-unfold>=0.90,<1"]
 celery = ["celery>=5.6.0,<6"]
 redis = ["redis>=7.4.0,<9"]
 all = [
-    "django-axes>=8.3.1,<9.0",
-    "django-import-export>=4.0,<5",
+    "django-axes>=8.3.1,<10",
+    "django-import-export>=4.3.2,<5",
+    "tablib>=3.10.0",
     "django-unfold>=0.90,<1",
     "redis>=7.4.0,<9",
 ]
 dev = [
-    "pytest>=9.1",
+    "pytest>=9.2",
     "pytest-django>=4.14",
     "pytest-cov>=7.1",
     "mypy>=2.4",
     "pip-audit>=2.10",
-    "pytest-randomly>=5.0",
-    "mutmut>=3.8",
-    "packaging>=26.3",
+    "pytest-randomly>=5.1",
+    "mutmut>=3.10",
+    "packaging>=26.4",
     "ruff>=0.17,<0.18",
     "build>=1.6",
     "twine>=7.0",
 ]
-docs = ["mkdocs-material>=9.7"]
+docs = ["mkdocs-material>=9.8"]
 
 [project.urls]
 Homepage = "https://github.com/nematiai/nai-security"

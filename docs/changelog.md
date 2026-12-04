@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-12-04
+
+**2.1.0 — SECURITY: a whitelist row no longer disables brute-force lockout wholesale.** Port of `02fdef7` (1.19.0 line, never released) onto 2.0.0.
+
+| Time | Action | Files | Details | Skill |
+|------|--------|-------|---------|-------|
+| — | modified | nai_security/handlers/axes_integration.py, nai_security/models/whitelisted_user.py | Any active `WhitelistedUser` row exempted the user from django-axes lockout and cleared an existing lockout on save, `exemption_type` ignored. Both sites now require `lockout` or `all`; the handler delegates to `WhitelistedUser.is_whitelisted(check_type='lockout')` | manual |
+| — | created | nai_security/migrations/0010_whitelisteduser_lockout_exemption.py | New `lockout` choice. **No backfill** — `rate_limit`/`ip_block`/`geo_block` rows lose their lockout bypass; audit SQL in `wiki/upgrading/2.1.0.md` | manual |
+| — | modified | tests/test_axes_unified_whitelist.py, tests/test_axes_whitelist.py, tests/test_axes_lockout.py, scripts/smoke_100x_lockout.py | Old-bypass assertions inverted (ip_block, rate_limit, reset-on-save, real lockout); new `lockout`, `geo_block` and expired-row cases; smoke Scenario B inverted, B2 added | manual |
+| — | modified | pyproject.toml, uv.lock, tests/test_dependencies.py | `django-axes` widened to `>=8.3.1,<10` (9.1.0); dev floors raised to current (pytest 9.2, pytest-randomly 5.1, mutmut 3.10, packaging 26.4, mkdocs-material 9.8); lock refreshed — Django 6.1.4, celery 5.7.0, redis 8.2.0, unfold 0.111.0. `django-import-export` floor 4.0 → 4.3.2 and `tablib>=3.10.0` in the extra: pip-audit on the floor set found tablib 3.5.0 (PYSEC-2026-3702 / CVE-2026-9318, stored XSS in HTML export), pinned exactly by import-export < 4.3.2. pip-audit: no known vulnerabilities at latest or floors | packages-upgrade |
+| — | modified | nai_security/admin/base.py, tests/test_tasks.py | axes 9 ships `py.typed`: typed `axes_reset = None` fallback; the Celery shim test restores the module instead of reloading it twice (celery 5.7 `DuplicateTaskNameWarning`) | packages-upgrade |
+| — | modified | README.md, wiki/Upgrading.md, tools/release_env.py, tools/release.py, tools/release_publish.py, tests/test_release_env.py | Upgrade notes live in one file, `wiki/Upgrading.md`; README links to it. README-only 2.0.0 notes (signatures, passive scan, W009, empty allowlist, `RateLimitRule` enforcement) moved over. `make release` writes notes there, and its version-test path now points at `tests/test_dependency_imports.py` (was a file without the assert, so the bump silently skipped it) | manual |
+| — | created | wiki/upgrading/*.md, wiki/Upgrading.md, tools/prepare_docs.py, tools/publish_wiki.py, tools/release.py, tools/release_env.py, tools/release_publish.py, mkdocs.yml, README.md, tests/test_release_env.py, tests/test_prepare_docs.py | Upgrade notes split into one page per version (`wiki/upgrading/<version>.md`, 15 pages, body lines verified identical); `wiki/Upgrading.md` is now the index. Docs build copies the subfolder and resolves `[[2.1.0]]` relative to each page; `make wiki` publishes the pages flat (GitHub wikis have no folders) and refuses duplicate filenames; `make release` writes `wiki/upgrading/<version>.md` and links it at the top of the index | manual |
+| — | created | nai_security/py.typed | PEP 561 marker: `package-data` declared it since 1.0.0 but the file never existed, so no wheel shipped it and type checkers treated the package as untyped. mypy is clean on the package | manual |
+
 ## 2026-10-14
 
 | Time | Action | Files | Details | Skill |

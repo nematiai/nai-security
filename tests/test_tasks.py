@@ -39,9 +39,12 @@ class ShimTest(TestCase):
     def test_shared_task_falls_back_without_celery(self):
         from nai_security import tasks
 
+        original = dict(vars(tasks))
         with patch.dict(sys.modules, {'celery': None}):
             self.assertIs(importlib.reload(tasks).shared_task, tasks.passthrough_task)
-        importlib.reload(tasks)
+        # A second reload would re-register every task name with Celery under a new callable.
+        vars(tasks).clear()
+        vars(tasks).update(original)
 
 
 class ProcessAutoBlocksTest(TestCase):

@@ -105,23 +105,21 @@ class RealLockoutBypassTest(TestCase):
         result = self.handler.is_locked(self._req(), credentials=None)
         self.assertFalse(result, "WhitelistedIP must override real axes lockout")
 
-    def test_real_lockout_bypassed_by_user_whitelist_ip_block_exemption(self):
-        """B2 end-to-end: exemption_type='ip_block' must flip a real axes lockout decision."""
+    def test_real_lockout_not_bypassed_by_user_whitelist_ip_block_exemption(self):
+        """B2 end-to-end: exemption_type='ip_block' must NOT flip a real axes lockout."""
         from nai_security.models import WhitelistedUser
 
-        WhitelistedUser.objects.create(
-            user=self.user,
-            exemption_type='ip_block',
-            is_active=True,
-        )
-        result = self.handler.is_locked(
-            self._req({'username': 'x@gmail.com'}),
-            credentials={'username': 'x@gmail.com'},
-        )
-        self.assertFalse(
-            result,
-            "exemption_type='ip_block' must override real axes lockout",
-        )
+        WhitelistedUser.objects.create(user=self.user, exemption_type='ip_block', is_active=True)
+        creds = {'username': 'x@gmail.com'}
+        self.assertTrue(self.handler.is_locked(self._req(creds), credentials=creds))
+
+    def test_real_lockout_bypassed_by_user_whitelist_lockout_exemption(self):
+        """B2 end-to-end: exemption_type='lockout' flips a real axes lockout."""
+        from nai_security.models import WhitelistedUser
+
+        WhitelistedUser.objects.create(user=self.user, exemption_type='lockout', is_active=True)
+        creds = {'username': 'x@gmail.com'}
+        self.assertFalse(self.handler.is_locked(self._req(creds), credentials=creds))
 
     def test_real_lockout_bypassed_by_email_login_whitelist(self):
         """B3 end-to-end: email-as-login resolves to whitelisted user, real axes lockout flipped."""

@@ -26,7 +26,7 @@ if apps.is_installed('axes'):
     AXES_INSTALLED = True
 else:
     AXES_INSTALLED = False
-    axes_reset = None
+    axes_reset = None  # type: ignore[assignment]
 
 __all__ = [
     'AXES_INSTALLED',

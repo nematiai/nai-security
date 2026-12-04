@@ -72,17 +72,19 @@ class TestPyprojectDependencyPins:
         assert Version("9.0") not in redis_req.specifier
         assert redis_req in [Requirement(r) for r in extras["all"]]
 
-    def test_axes_optional_stays_below_9(self):
+    def test_axes_optional_allows_9_below_10(self):
         project = _load_project()
         axes = Requirement(project["optional-dependencies"]["axes"][0])
         assert axes.name == "django-axes"
         assert Version("8.3.1") in axes.specifier
-        assert Version("9.0") not in axes.specifier
+        assert Version("9.1.0") in axes.specifier
+        assert Version("10.0") not in axes.specifier
 
     def test_import_export_optional_is_v4(self):
         project = _load_project()
         ie = Requirement(project["optional-dependencies"]["import-export"][0])
-        assert Version("4.0") in ie.specifier
+        assert Version("4.3.2") in ie.specifier
+        assert Version("4.3.1") not in ie.specifier
         assert Version("5.0") not in ie.specifier
 
     def test_unfold_floor_raised(self):
@@ -149,8 +151,9 @@ class TestInstalledDependencyVersions:
     @pytest.mark.parametrize(
         "req_str",
         [
-            "django-axes>=8.3.1,<9.0",
-            "django-import-export>=4.0,<5",
+            "django-axes>=8.3.1,<10",
+            "django-import-export>=4.3.2,<5",
+            "tablib>=3.10.0",
             "django-unfold>=0.90,<1",
             "redis>=7.4.0,<9",
         ],

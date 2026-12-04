@@ -128,24 +128,19 @@ class WhitelistAutoResetTest(TestCase):
             "Whitelisting with exemption_type='all' must clear AccessAttempt rows",
         )
 
-    def test_save_with_other_exemption_also_resets(self):
+    def test_save_resets_only_for_lockout_covering_exemption(self):
+        """A rate_limit row must never clear a lockout; a 'lockout' row must."""
         from axes.models import AccessAttempt
 
         from nai_security.models import WhitelistedUser
 
-        AccessAttempt.objects.create(
-            username='bob',
-            ip_address='9.9.9.9',
-            user_agent='ua',
-            failures_since_start=10,
-        )
-        WhitelistedUser.objects.create(user=self.user, exemption_type='rate_limit', is_active=True)
+        AccessAttempt.objects.create(username='bob', ip_address='9.9.9.9', user_agent='ua', failures_since_start=10)
+        row = WhitelistedUser.objects.create(user=self.user, exemption_type='rate_limit', is_active=True)
+        self.assertEqual(AccessAttempt.objects.filter(username='bob').count(), 1, "rate_limit must NOT reset axes")
 
-        self.assertEqual(
-            AccessAttempt.objects.filter(username='bob').count(),
-            0,
-            "Any active whitelist must clear AccessAttempt rows",
-        )
+        row.exemption_type = 'lockout'
+        row.save()
+        self.assertEqual(AccessAttempt.objects.filter(username='bob').count(), 0, "'lockout' must reset axes")
 
     def test_save_inactive_does_not_reset(self):
         from axes.models import AccessAttempt

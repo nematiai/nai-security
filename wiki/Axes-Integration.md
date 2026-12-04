@@ -2,7 +2,7 @@
 
 Use django-axes for brute-force protection, with limits controlled from **SecuritySettings** (no restart).
 
-Requires: `pip install "nai-security[axes]"` (django-axes >= 8.3.1, < 9).
+Requires: `pip install "nai-security[axes]"` (django-axes >= 8.3.1, < 10).
 
 ## settings.py
 
@@ -50,7 +50,7 @@ Notes:
 - Username lookup falls back to email when login form posts email but `USERNAME_FIELD` is `username`
 - Failed logins for whitelisted requests are **not** written to `AccessAttempt`
 
-`exemption_type` still controls middleware bypasses only. For axes, whitelist presence is binary.
+`exemption_type` must cover lockout (`lockout` or `all`) for an axes bypass. Other types affect middleware checks only. Changed in 2.1.0.
 
 ## Manual unlock
 

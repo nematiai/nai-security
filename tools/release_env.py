@@ -11,8 +11,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PYPROJECT = ROOT / "pyproject.toml"
 INIT = ROOT / "nai_security" / "__init__.py"
-README = ROOT / "README.md"
-DEP_TESTS = ROOT / "tests" / "test_dependencies.py"
+UPGRADING = ROOT / "wiki" / "Upgrading.md"
+UPGRADING_DIR = ROOT / "wiki" / "upgrading"
+DEP_TESTS = ROOT / "tests" / "test_dependency_imports.py"
 ENV_FILE = ROOT / ".env"
 DIST = ROOT / "dist"
 VENV_PYTHON = ROOT / ".venv" / "bin" / "python"
@@ -117,13 +118,13 @@ def set_version(new_version: str) -> None:
             DEP_TESTS.write_text(dep2, encoding="utf-8", newline="\n")
 
 
-def prepend_upgrade_notes(new_version: str, notes: str) -> None:
-    readme = README.read_text(encoding="utf-8")
-    marker = "## Upgrading to "
-    block = f"## Upgrading to {new_version}\n\n{notes.rstrip()}\n\n"
-    idx = readme.find(marker)
-    if idx == -1:
-        readme = readme.rstrip() + "\n\n" + block
-    else:
-        readme = readme[:idx] + block + readme[idx:]
-    README.write_text(readme, encoding="utf-8", newline="\n")
+def prepend_upgrade_notes(new_version: str, notes: str) -> Path:
+    page = UPGRADING_DIR / f"{new_version}.md"
+    page.parent.mkdir(parents=True, exist_ok=True)
+    page.write_text(f"# Upgrading to {new_version}\n\n{notes.rstrip()}\n", encoding="utf-8", newline="\n")
+    text = UPGRADING.read_text(encoding="utf-8")
+    link = f"- [[{new_version}]]\n"
+    idx = text.find("\n- [[") + 1
+    text = text[:idx] + link + text[idx:] if idx else text.rstrip() + "\n\n" + link
+    UPGRADING.write_text(text, encoding="utf-8", newline="\n")
+    return page

@@ -118,8 +118,9 @@ def git_release(new_version: str, message: str) -> None:
     files = [
         "pyproject.toml",
         "nai_security/__init__.py",
-        "README.md",
-        "tests/test_dependencies.py",
+        "wiki/Upgrading.md",
+        f"wiki/upgrading/{new_version}.md",
+        "tests/test_dependency_imports.py",
     ]
     existing = [f for f in files if (ROOT / f).exists()]
     run(["git", "add", *existing])

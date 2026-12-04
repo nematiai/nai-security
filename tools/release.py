@@ -69,7 +69,7 @@ def cmd_release() -> None:
         do_bump = ask_yes(f"Update version files to {new_version}?", default=True)
 
     upgrade_notes = ""
-    if ask_yes("Add/update README upgrading notes?", default=True):
+    if ask_yes(f"Add upgrade notes as wiki/upgrading/{new_version}.md?", default=True):
         print("Enter upgrade notes. End with an empty line:")
         lines: list[str] = []
         while True:
@@ -88,7 +88,7 @@ def cmd_release() -> None:
     print("\n--- Plan ---")
     print(f"version: {current} -> {new_version}")
     print(f"bump files: {do_bump}")
-    print(f"readme notes: {bool(upgrade_notes)}")
+    print(f"upgrade notes: {bool(upgrade_notes)}")
     print(f"tests: {do_tests}")
     print(f"build: {do_build}")
     print(f"git: {do_git}")
@@ -100,8 +100,8 @@ def cmd_release() -> None:
         set_version(new_version)
         print(f"Updated version to {new_version}")
     if upgrade_notes:
-        prepend_upgrade_notes(new_version, upgrade_notes)
-        print("Updated README upgrading section")
+        page = prepend_upgrade_notes(new_version, upgrade_notes)
+        print(f"Wrote {page.relative_to(ROOT)} and linked it from wiki/Upgrading.md")
 
     if do_tests:
         pytest = str(VENV_PYTEST if VENV_PYTEST.exists() else "pytest")
