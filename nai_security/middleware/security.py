@@ -8,6 +8,7 @@ from django.utils import timezone
 from ..models import SecurityLog, SecuritySettings
 from ..paths import DEFAULT_EXEMPT_PATHS as _DEFAULT_EXEMPT_PATHS
 from ..paths import exempt_path_matcher, is_dangerous_path
+from ..services.auto_blocker import AutoBlocker
 from ..signatures import scan_request
 from ..utils import get_client_ip, get_country_from_ip, is_local_request
 from .lookups import (
@@ -84,6 +85,10 @@ class SecurityMiddleware:
 
         if settings.path_blocking_enabled and is_dangerous_path(request.path):
             self._log_block(ip_address, 'PATH_BLOCK', request, country_code, user_agent)
+            # Only a request nobody's page triggered: an <img src="/.env"> elsewhere must not block its viewers.
+            typed = request.headers.get('Sec-Fetch-Site', 'none') == 'none'
+            if settings.auto_block_path_probe and not user_exemption and typed:
+                AutoBlocker.block_ip(ip_address, f"Leak-path probe: {request.path[:200]}")
             return HttpResponseForbidden("Access denied")
 
         if settings.signature_detection_enabled:

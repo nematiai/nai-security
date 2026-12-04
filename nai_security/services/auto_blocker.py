@@ -1,8 +1,9 @@
+import ipaddress
 import logging
 from datetime import timedelta
 
 from django.core.cache import cache
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.utils import timezone
 
 from ..models import (
@@ -16,64 +17,58 @@ from ..models import (
 logger = logging.getLogger(__name__)
 
 
+def _never_block(ip_address: str) -> bool:
+    # A misconfigured proxy resolves every client to loopback; blocking it blocks everyone.
+    try:
+        address = ipaddress.ip_address(ip_address)
+    except ValueError:
+        return True
+    return address.is_loopback or address.is_unspecified
+
+
 class AutoBlocker:
     """Service for automatically blocking IPs and countries based on attack patterns."""
 
     @classmethod
-    def check_and_block_ip(cls, ip_address: str) -> bool:
-        """
-        Check if IP should be auto-blocked based on security events.
-        Returns True if IP was blocked.
-        """
-        settings = SecuritySettings.get_settings()
+    def block_ip(cls, ip_address: str, reason: str, event_count: int = 1) -> bool:
+        """Block ip_address for auto_block_ip_duration_hours. False when it is loopback,
+        whitelisted or already under an unexpired block."""
+        if _never_block(ip_address) or WhitelistedIP.is_whitelisted(ip_address):
+            return False
+        now = timezone.now()
+        live = Q(expires_at__isnull=True) | Q(expires_at__gt=now)
+        if BlockedIP.objects.filter(live, ip_address=ip_address, is_active=True).exists():
+            return False
+        hours = SecuritySettings.get_settings().auto_block_ip_duration_hours
+        # ip_address is unique: an expired or deactivated row is revived, not re-created.
+        BlockedIP.objects.update_or_create(
+            ip_address=ip_address,
+            defaults={
+                'reason': reason,
+                'is_active': True,
+                'is_auto_blocked': True,
+                'block_count': event_count,
+                'expires_at': now + timedelta(hours=hours) if hours > 0 else None,
+            },
+        )
+        SecurityLog.log_event(
+            ip_address=ip_address, action='AUTO_BLOCK_IP', path='system', details=reason, severity='high'
+        )
+        logger.warning("AUTO_BLOCK_IP: %s - %s", ip_address, reason)
+        return True
 
+    @classmethod
+    def check_and_block_ip(cls, ip_address: str) -> bool:
+        """Block ip_address once its security events in the window reach the threshold."""
+        settings = SecuritySettings.get_settings()
         if not settings.auto_block_ip_threshold:
             return False
-
-        # A whitelisted address is never auto-blocked. Behind a reverse proxy an
-        # operator's own IP — or a shared egress — can easily out-log the threshold.
-        if WhitelistedIP.is_whitelisted(ip_address):
-            return False
-
-        # Already blocked?
-        if BlockedIP.objects.filter(ip_address=ip_address, is_active=True).exists():
-            return False
-
-        # Count events in time window
         window_start = timezone.now() - timedelta(hours=settings.auto_block_ip_window_hours)
         event_count = SecurityLog.objects.filter(ip_address=ip_address, created_at__gte=window_start).count()
-
-        if event_count >= settings.auto_block_ip_threshold:
-            # Auto-block this IP
-            expires_at = None
-            if settings.auto_block_ip_duration_hours > 0:
-                expires_at = timezone.now() + timedelta(hours=settings.auto_block_ip_duration_hours)
-
-            # ip_address is unique: an expired or deactivated row must be revived,
-            # not re-created, or the second block of any address raises forever.
-            BlockedIP.objects.update_or_create(
-                ip_address=ip_address,
-                defaults={
-                    'reason': f"Auto-blocked: {event_count} security events in {settings.auto_block_ip_window_hours}h",
-                    'is_active': True,
-                    'is_auto_blocked': True,
-                    'block_count': event_count,
-                    'expires_at': expires_at,
-                },
-            )
-
-            SecurityLog.log_event(
-                ip_address=ip_address,
-                action='AUTO_BLOCK_IP',
-                path='system',
-                details=f"Auto-blocked after {event_count} events",
-                severity='high',
-            )
-
-            logger.warning(f"AUTO_BLOCK_IP: {ip_address} after {event_count} events")
-            return True
-
-        return False
+        if event_count < settings.auto_block_ip_threshold:
+            return False
+        reason = f"Auto-blocked: {event_count} security events in {settings.auto_block_ip_window_hours}h"
+        return cls.block_ip(ip_address, reason, event_count)
 
     @classmethod
     def check_and_flag_country(cls, country_code: str) -> bool:
@@ -86,11 +81,9 @@ class AutoBlocker:
         if not settings.auto_block_country_threshold or not country_code:
             return False
 
-        # Already blocked?
         if BlockedCountry.objects.filter(code=country_code, is_active=True).exists():
             return False
 
-        # Count events in time window
         window_start = timezone.now() - timedelta(hours=settings.auto_block_country_window_hours)
         event_count = SecurityLog.objects.filter(country_code=country_code, created_at__gte=window_start).count()
 

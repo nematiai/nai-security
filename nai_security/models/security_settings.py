@@ -20,6 +20,21 @@ class SecuritySettings(models.Model):
     auto_block_ip_duration_hours = models.PositiveIntegerField(
         default=24, help_text="How long to auto-block an IP (hours). 0 = permanent"
     )
+    auto_block_path_probe = models.BooleanField(
+        default=False,
+        help_text="Block an IP on its first request to a leak path (/.env, /.git, *.php, ...), for the "
+        "auto-block duration. Needs path blocking. Off by default: one probe blocks everyone behind a shared IP",
+    )
+    auto_block_spray_usernames = models.PositiveIntegerField(
+        default=0,
+        help_text="Block an IP that fails logins for this many different usernames within the spray window. "
+        "0 = off. Counted in the Django cache: use a shared cache (Redis) when running several workers",
+    )
+    auto_block_spray_window_minutes = models.PositiveIntegerField(
+        default=10,
+        validators=[MinValueValidator(1), MaxValueValidator(1440)],
+        help_text="Time window (minutes) for the username spray count",
+    )
 
     # Login attempt limits (django-axes)
     max_login_attempts = models.PositiveIntegerField(

@@ -62,6 +62,9 @@ class SecuritySettingsAdmin(ModelAdmin):
                     "auto_block_ip_threshold",
                     "auto_block_ip_window_hours",
                     "auto_block_ip_duration_hours",
+                    "auto_block_path_probe",
+                    "auto_block_spray_usernames",
+                    "auto_block_spray_window_minutes",
                 )
             },
         ),

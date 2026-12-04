@@ -12,17 +12,17 @@ import sys
 
 from release_env import (
     ROOT,
-    VENV_PYTEST,
     VERSION_RE,
     ask,
     ask_yes,
     current_version,
     load_dotenv,
     prepend_upgrade_notes,
-    run,
+    run_tests,
     set_version,
 )
 from release_publish import (
+    build_and_publish,
     build_artifacts,
     git_release,
     publish_pypi,
@@ -104,10 +104,7 @@ def cmd_release() -> None:
         print(f"Wrote {page.relative_to(ROOT)} and linked it from wiki/Upgrading.md")
 
     if do_tests:
-        pytest = str(VENV_PYTEST if VENV_PYTEST.exists() else "pytest")
-        env = os.environ.copy()
-        env["PYTHONPATH"] = str(ROOT)
-        run([pytest, "-q"], env=env)
+        run_tests()
 
     if do_build:
         build_artifacts()
@@ -135,7 +132,7 @@ def main(argv: list[str] | None = None) -> None:
     cmd = args[0] if args else "release"
 
     if cmd in {"-h", "--help", "help"}:
-        print("Usage: python tools/release.py [check|release|bump|publish|build|version]")
+        print("Usage: python tools/release.py [check|release|bump|publish|build|build-pip|version]")
         return
     if cmd == "version":
         print(current_version())
@@ -155,6 +152,9 @@ def main(argv: list[str] | None = None) -> None:
         return
     if cmd == "release":
         cmd_release()
+        return
+    if cmd == "build-pip":
+        build_and_publish()
         return
     raise SystemExit(f"Unknown command: {cmd}")
 

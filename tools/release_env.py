@@ -118,6 +118,25 @@ def set_version(new_version: str) -> None:
             DEP_TESTS.write_text(dep2, encoding="utf-8", newline="\n")
 
 
+def run_tests() -> None:
+    env = os.environ.copy()
+    env["PYTHONPATH"] = str(ROOT)
+    run([str(VENV_PYTEST if VENV_PYTEST.exists() else "pytest"), "-q"], env=env)
+
+
+def assert_publishable(name: str, version: str) -> None:
+    import requests
+
+    status = subprocess.run(["git", "status", "--porcelain"], cwd=ROOT, capture_output=True, text=True, check=True)
+    if status.stdout.strip():
+        raise SystemExit("Uncommitted changes. Commit them first, so the upload matches a commit.")
+    response = requests.get(f"https://pypi.org/pypi/{name}/{version}/json", timeout=30)
+    if response.status_code == 200:
+        raise SystemExit(f"{name} {version} is already on PyPI. Bump the version first: make bump")
+    if response.status_code != 404:
+        raise SystemExit(f"Could not ask PyPI whether {name} {version} exists: HTTP {response.status_code}")
+
+
 def prepend_upgrade_notes(new_version: str, notes: str) -> Path:
     page = UPGRADING_DIR / f"{new_version}.md"
     page.parent.mkdir(parents=True, exist_ok=True)
