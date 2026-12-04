@@ -5,28 +5,15 @@ from django.utils import timezone
 
 class BlockedIP(models.Model):
     """Manually or automatically blocked IP addresses."""
-    
+
     ip_address = models.GenericIPAddressField(
-        unique=True,
-        db_index=True,
-        help_text="IP address to block (IPv4 or IPv6)"
+        unique=True, db_index=True, help_text="IP address to block (IPv4 or IPv6)"
     )
     reason = models.TextField(blank=True, help_text="Reason for blocking")
     is_active = models.BooleanField(default=True, db_index=True)
-    is_auto_blocked = models.BooleanField(
-        default=False,
-        help_text="Automatically blocked due to suspicious activity"
-    )
-    block_count = models.PositiveIntegerField(
-        default=0,
-        help_text="Number of times this IP triggered security rules"
-    )
-    expires_at = models.DateTimeField(
-        null=True,
-        blank=True,
-        db_index=True,
-        help_text="Leave empty for permanent block"
-    )
+    is_auto_blocked = models.BooleanField(default=False, help_text="Automatically blocked due to suspicious activity")
+    block_count = models.PositiveIntegerField(default=0, help_text="Number of times this IP triggered security rules")
+    expires_at = models.DateTimeField(null=True, blank=True, db_index=True, help_text="Leave empty for permanent block")
     country_code = models.CharField(max_length=2, blank=True, help_text="Detected country")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

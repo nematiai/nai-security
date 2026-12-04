@@ -1,5 +1,4 @@
-﻿from django.db import migrations, models
-import django.core.validators
+from django.db import migrations
 
 
 class Migration(migrations.Migration):

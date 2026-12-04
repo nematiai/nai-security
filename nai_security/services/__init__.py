@@ -1,4 +1,4 @@
 from .auto_blocker import AutoBlocker
-from .sync_services import DisposableDomainSync, BadBotSync
+from .sync_services import BadBotSync, DisposableDomainSync
 
-__all__ = ['AutoBlocker', 'DisposableDomainSync', 'BadBotSync']
+__all__ = ['AutoBlocker', 'BadBotSync', 'DisposableDomainSync']

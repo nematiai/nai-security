@@ -1,67 +1,44 @@
 # Changelog
 
-## 2026-11-15
+## 2026-12-04
+
+**2.1.0 — SECURITY: a whitelist row no longer disables brute-force lockout wholesale.** Port of `02fdef7` (1.19.0 line, never released) onto 2.0.0.
 
 | Time | Action | Files | Details | Skill |
 |------|--------|-------|---------|-------|
-| 13:25 | modified | CLAUDE.md | Rule: no Claude co-author trailers or attribution in commits/PRs | manual |
+| — | modified | nai_security/handlers/axes_integration.py, nai_security/models/whitelisted_user.py | Any active `WhitelistedUser` row exempted the user from django-axes lockout and cleared an existing lockout on save, `exemption_type` ignored. Both sites now require `lockout` or `all`; the handler delegates to `WhitelistedUser.is_whitelisted(check_type='lockout')` | manual |
+| — | created | nai_security/migrations/0010_whitelisteduser_lockout_exemption.py | New `lockout` choice. **No backfill** — `rate_limit`/`ip_block`/`geo_block` rows lose their lockout bypass; audit SQL in `wiki/upgrading/2.1.0.md` | manual |
+| — | modified | tests/test_axes_unified_whitelist.py, tests/test_axes_whitelist.py, tests/test_axes_lockout.py, scripts/smoke_100x_lockout.py | Old-bypass assertions inverted (ip_block, rate_limit, reset-on-save, real lockout); new `lockout`, `geo_block` and expired-row cases; smoke Scenario B inverted, B2 added | manual |
+| — | modified | pyproject.toml, uv.lock, tests/test_dependencies.py | `django-axes` widened to `>=8.3.1,<10` (9.1.0); dev floors raised to current (pytest 9.2, pytest-randomly 5.1, mutmut 3.10, packaging 26.4, mkdocs-material 9.8); lock refreshed — Django 6.1.4, celery 5.7.0, redis 8.2.0, unfold 0.111.0. `django-import-export` floor 4.0 → 4.3.2 and `tablib>=3.10.0` in the extra: pip-audit on the floor set found tablib 3.5.0 (PYSEC-2026-3702 / CVE-2026-9318, stored XSS in HTML export), pinned exactly by import-export < 4.3.2. pip-audit: no known vulnerabilities at latest or floors | packages-upgrade |
+| — | modified | nai_security/admin/base.py, tests/test_tasks.py | axes 9 ships `py.typed`: typed `axes_reset = None` fallback; the Celery shim test restores the module instead of reloading it twice (celery 5.7 `DuplicateTaskNameWarning`) | packages-upgrade |
+| — | modified | README.md, wiki/Upgrading.md, tools/release_env.py, tools/release.py, tools/release_publish.py, tests/test_release_env.py | Upgrade notes live in one file, `wiki/Upgrading.md`; README links to it. README-only 2.0.0 notes (signatures, passive scan, W009, empty allowlist, `RateLimitRule` enforcement) moved over. `make release` writes notes there, and its version-test path now points at `tests/test_dependency_imports.py` (was a file without the assert, so the bump silently skipped it) | manual |
+| — | created | wiki/upgrading/*.md, wiki/Upgrading.md, tools/prepare_docs.py, tools/publish_wiki.py, tools/release.py, tools/release_env.py, tools/release_publish.py, mkdocs.yml, README.md, tests/test_release_env.py, tests/test_prepare_docs.py | Upgrade notes split into one page per version (`wiki/upgrading/<version>.md`, 15 pages, body lines verified identical); `wiki/Upgrading.md` is now the index. Docs build copies the subfolder and resolves `[[2.1.0]]` relative to each page; `make wiki` publishes the pages flat (GitHub wikis have no folders) and refuses duplicate filenames; `make release` writes `wiki/upgrading/<version>.md` and links it at the top of the index | manual |
+| — | created | nai_security/py.typed | PEP 561 marker: `package-data` declared it since 1.0.0 but the file never existed, so no wheel shipped it and type checkers treated the package as untyped. mypy is clean on the package | manual |
 
-## 2026-11-12
-
-**1.20.0 — SECURITY: client IP no longer taken from the client-controlled end of X-Forwarded-For.**
-
-| Time | Action | Files | Details | Skill |
-|------|--------|-------|---------|-------|
-| 12:19 | created | docs/plans/2026-11-12-client-ip-spoofing.md | Plan for the proxy-header fix (#25) | manual |
-| 12:19 | modified | nai_security/utils.py, nai_security/apps.py | `NAI_SECURITY_TRUSTED_PROXY_COUNT` replaces `NAI_SECURITY_TRUST_PROXY_HEADERS`; Nth-from-right XFF entry; X-Real-IP dropped; legacy setting fails at `ready()` | manual |
-| 12:19 | modified | tests/test_utils.py | Proxy tests rewritten: spoofed leftmost entry, 2-proxy chain, short chain, invalid count, legacy setting | manual |
-| 12:19 | modified | pyproject.toml, nai_security/__init__.py, tests/test_dependencies.py | Version 1.20.0 | manual |
-| 12:19 | modified | README.md, tools/prepare_docs.py, wiki/Configuration.md, wiki/Upgrading.md | New setting documented, 1.20.0 upgrade note | manual |
-| 12:19 | modified | docs/issues.md | Added #25 | manual |
-
-## 2026-11-09
+## 2026-10-14
 
 | Time | Action | Files | Details | Skill |
 |------|--------|-------|---------|-------|
-| 19:52 | created | docs/plans/2026-11-09-admin-package-split.md | Plan for splitting admin.py into a package | manual |
-| 19:52 | deleted | nai_security/admin.py | 364-line module over the 200-line limit (#24) | manual |
-| 19:52 | created | nai_security/admin/__init__.py, base.py, axes.py, blocking.py, access.py, logs.py, security_settings.py | Same ModelAdmins moved unchanged; registry identical before/after; 292 tests pass | manual |
-| 19:52 | modified | docs/issues.md | Linked admin.py split to #24, awaiting approval | manual |
+| 17:28 | modified | pyproject.toml, tests/test_dependencies.py, tests/test_dependency_imports.py | Security floors: Django `>=5.2.18,<7`, requests `>=2.33.0,<3`, celery `>=5.6.0,<6`; django-unfold `<1`; ruff 0.17; dev/docs floors raised to current releases | packages-upgrade |
+| 17:28 | modified | pyproject.toml, README.md, wiki/Installation.md, wiki/Upgrading.md | `redis` moved from core to the `[redis]` extra (part of `[all]`); `[ratelimit]` extra removed (never imported); unused dev deps dropped: hypothesis, time-machine, responses, fakeredis, model-bakery, black, pytest-xdist | packages-upgrade |
+| 17:28 | created | uv.lock, Makefile, .gitignore | uv dev setup (`uv sync --all-extras`); `make test-floors` runs the suite on Python 3.11 at the lowest declared versions; build + twine in the dev extra | packages-upgrade |
+| 17:28 | modified | nai_security/apps.py, nai_security/handlers/axes_integration.py, tests/test_axes_startup.py | Axes cooloff/expiry load on the first request instead of in `ready()` — no database query during app initialization | packages-upgrade |
+| 17:28 | modified | nai_security/tasks.py, tests/test_tasks.py | `passthrough_task` shim is tested directly, so the suite passes with Celery installed | packages-upgrade |
+| 17:28 | modified | 80 files, nai_security/user_agent.py | ruff 0.17 clean (config for Django/test/tooling idioms; broad excepts now log tracebacks) and `ruff format` (line length 120, quotes preserved); `parse_user_agent` moved to `user_agent.py`, still importable from `utils` | packages-upgrade |
+| 17:37 | modified | nai_security/admin/*.py | mypy clean (18 → 0): `@admin.display` / `@admin.action` replace `.short_description`; typed `IMPORT_EXPORT_BASES`; `type: ignore` only where mypy cannot express optional bases | manual |
+| 17:37 | created | nai_security/checks_csp.py, tests/test_checks_csp.py, nai_security/checks.py | Deploy check `nai_security.W010`: on Django 6.0+ warns when no Content-Security-Policy is sent (middleware missing or `SECURE_CSP`/`SECURE_CSP_REPORT_ONLY` empty); silent on 5.2 and with django-csp | manual |
 
-## 2026-09-08
-
-**1.19.0 — SECURITY: whitelist no longer disables brute-force lockout wholesale.**
+## 2026-09-05
 
 | Time | Action | Files | Details | Skill |
 |------|--------|-------|---------|-------|
-| — | modified | nai_security/handlers/axes_integration.py, nai_security/models/whitelisted_user.py, nai_security/migrations/0008_whitelisteduser_lockout_exemption.py | **Any** active `WhitelistedUser` row exempted the user from django-axes lockout, `exemption_type` ignored — so a row scoped to `rate_limit`, `ip_block` or `geo_block` silently disabled brute-force protection. Two sites: `_is_user_active_whitelisted()` filtered on `user`+`is_active` only, and `_reset_axes_lockout()` cleared an existing lockout on save for any active row. Both now require a lockout-covering `exemption_type`. New `lockout` choice added; `all` still covers everything | manual |
-| — | modified | tests/test_axes_integration.py, scripts/smoke_100x_lockout.py | Four cases asserted the old bypass and are inverted: `UnifiedWhitelistBypassTest` (`ip_block`, `rate_limit`), `WhitelistAutoResetTest.test_save_with_other_exemption_also_resets`, `RealLockoutBypassTest.test_real_lockout_bypassed_by_user_whitelist_ip_block_exemption`. Smoke Scenario B inverted, B2 added. New positive + expiry cases for `lockout` | manual |
-| — | created | LICENSE | MIT text was declared in `pyproject.toml` but no `LICENSE` file existed in the repo, on GitHub, or on PyPI across all 29 prior releases. Added + `license-files` wired | manual |
-
-### UPGRADE WARNING — behaviour change, action may be required
-
-This release **narrows** an exemption. Any existing `WhitelistedUser` row with
-`exemption_type` of `rate_limit`, `ip_block` or `geo_block` **loses its lockout
-exemption** on upgrade. Rows with `all` are unaffected.
-
-**No data migration backfills these rows** — deliberately. Promoting them to
-`lockout` automatically would re-grant the exemption to exactly the rows most
-likely to have been wrong, which is the bug this release fixes.
-
-Before upgrading, audit existing rows and promote the ones that genuinely need a
-lockout bypass:
-
-```sql
-SELECT user_id, exemption_type, is_active, expires_at
-FROM security_whitelisted_user WHERE is_active = true;
-```
-
-Known affected installs: `captial` (1.13.0) and `nai-integrations` (1.10.0) wire
-`DynamicAxesHandler` unconditionally. `health` (1.10.1) sets the handler but gates
-the axes backend behind `SECURITY_HARDENING_ENABLED` (default `False`), so it is
-dormant unless that flag is on. `pencilly` uses the stock axes handler and is
-unaffected.
-
+| 09:00 | created | nai_security/signatures.py, tests/test_signatures.py, tests/test_middleware_signatures.py | Injection signatures: six SQLi classes + NoSQL/GraphQL/LDAP/XPath/SSTI/XXE/HQL, matched on query string, form body, cookies, UA and Referer. Percent-decoded up to 3x and `/* */`-stripped so tamper-style obfuscation still matches. **Log-only by default.** sqlmap items 2/3/6/39 | manual |
+| 09:00 | created | nai_security/middleware/passive.py, tests/test_passive.py | `PassiveScanMiddleware` (opt-in): internal IPs, DBMS errors, stack traces, private keys, secrets in HTML comments, missing security headers. Never blocks, never edits the response, skips streaming. ZAP 3/17/33, TIDoS 57/88, w3af 7/15/35/36, sqlmap 21 | manual |
+| 09:00 | created | nai_security/checks_files.py, tests/test_checks_files.py | `W009` — `robots.txt` `Disallow:` entries naming the admin or a perimeter-blocked path. TIDoS item 35 | manual |
+| 09:00 | created | nai_security/migrations/0009_signature_and_passive_scan.py | Three `SecuritySettings` toggles + `AlterField` on `SecurityLog.action` for the two new choices (same reason as `0007`) | manual |
+| 09:00 | modified | nai_security/middleware/security.py, models/security_log.py, models/security_settings.py, admin/security_settings.py, admin/logs.py | Wire signatures into the middleware chain after path blocking; `SIGNATURE_MATCH` + `PASSIVE_ALERT` actions, severities, admin fieldsets and colours | manual |
+| 09:00 | modified | nai_security/tasks.py | `generate_security_report` rolls up the new alerts by rule id (`top_alerts`). ZAP item 18 — JSON only; SARIF is GitHub code scanning, which is `.github/**` | manual |
+| 09:00 | modified | design/features/implement.md | Catalog reconciled: 91 rows verdicted, then 12 live rows worked. TIDoS 39 / w3af 32 (SSL certificate) recorded **no-op** — TLS terminates at nginx, Django never sees the certificate | manual |
 
 ## 2026-08-31
 

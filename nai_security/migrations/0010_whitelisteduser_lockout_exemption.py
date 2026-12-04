@@ -3,7 +3,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("nai_security", "0007_alter_securitylog_action"),
+        ("nai_security", "0009_signature_and_passive_scan"),
     ]
 
     operations = [

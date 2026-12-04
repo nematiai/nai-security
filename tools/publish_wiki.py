@@ -10,10 +10,8 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
-import sys
 import tempfile
 from pathlib import Path
-
 
 ROOT = Path(__file__).resolve().parents[1]
 WIKI_SRC = ROOT / "wiki"
@@ -29,9 +27,12 @@ def main() -> None:
     if not WIKI_SRC.is_dir():
         raise SystemExit(f"Missing wiki source directory: {WIKI_SRC}")
 
-    pages = sorted(WIKI_SRC.glob("*.md"))
+    pages = sorted(WIKI_SRC.rglob("*.md"))
     if not pages:
         raise SystemExit(f"No markdown pages found in {WIKI_SRC}")
+    names = [src.name for src in pages]
+    if len(names) != len(set(names)):
+        raise SystemExit("Two wiki pages share a filename; GitHub wiki page names are flat")
 
     # Ensure gh credentials are available for HTTPS git.
     subprocess.run(["gh", "auth", "setup-git"], check=False)
@@ -42,6 +43,7 @@ def main() -> None:
             ["git", "clone", WIKI_REMOTE, str(tmp)],
             text=True,
             capture_output=True,
+            check=False,
         )
         if clone.returncode != 0:
             print(clone.stderr.strip())
@@ -56,7 +58,7 @@ def main() -> None:
             )
             raise SystemExit(2)
 
-        # Replace tracked markdown pages with source of truth from repo wiki/
+        # GitHub wikis have no folders, so wiki/upgrading/2.1.0.md is published as page 2.1.0
         for path in tmp.glob("*.md"):
             path.unlink()
         for src in pages:
@@ -92,7 +94,7 @@ def main() -> None:
             check=True,
             env=env,
         )
-        push = subprocess.run(["git", "push", "origin", "HEAD"], cwd=tmp, text=True, capture_output=True)
+        push = subprocess.run(["git", "push", "origin", "HEAD"], cwd=tmp, text=True, capture_output=True, check=False)
         if push.returncode != 0:
             print(push.stdout)
             print(push.stderr)

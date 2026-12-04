@@ -31,7 +31,7 @@ Also supports:
 
 ### Axes note
 
-An **active** `WhitelistedUser` row bypasses axes lockout only when `exemption_type` is `lockout` or `all`. Changed in 1.19.0.
+An **active** `WhitelistedUser` row bypasses axes lockout only when `exemption_type` is `lockout` or `all`. Changed in 2.1.0.
 
 ## Recommended patterns
 

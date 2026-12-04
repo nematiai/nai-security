@@ -16,18 +16,19 @@ Individual extras:
 
 ```bash
 pip install "nai-security[axes]"
-pip install "nai-security[ratelimit]"
 pip install "nai-security[import-export]"
 pip install "nai-security[unfold]"
 pip install "nai-security[celery]"
+pip install "nai-security[redis]"
 ```
 
-`[all]` is axes + ratelimit + import-export + unfold. Celery is separate.
+`[all]` is axes + import-export + unfold + redis. Celery is separate.
 
-For local tests and audit tools:
+For local tests and audit tools ([uv](https://docs.astral.sh/uv/), pinned by `uv.lock`):
 
 ```bash
-pip install -e ".[dev,all]"
+uv sync --all-extras
+make test
 ```
 
 ## 1. Add the app
@@ -86,7 +87,9 @@ python manage.py migrate
 
 ## 5. Cache / Redis
 
-The package uses Django’s cache framework (`django.core.cache`). For production, configure Redis (or another shared cache), for example:
+The package caches settings, block lookups and whitelist results through Django’s cache framework
+(`django.core.cache`). **Configure a shared backend in production** — Redis, Memcached, or the
+database:
 
 ```python
 CACHES = {
@@ -97,7 +100,15 @@ CACHES = {
 }
 ```
 
-`redis` is a declared dependency of `nai-security` because production deployments typically use it as the cache backend.
+On Django’s default `LocMemCache` the cache is **per process**, and two things break:
+
+- A toggle saved in the admin, or a new `BlockedIP`, invalidates only the worker that handled the
+  save. Every other worker keeps serving its stale value for up to 5 minutes — 30 seconds for an IP
+  that was not blocked the last time that worker looked it up.
+- `LocMemCache` culls at `MAX_ENTRIES = 300`. The middleware writes up to three keys per distinct
+  client IP, so roughly 100 addresses is enough to evict the `SecuritySettings` singleton with them.
+
+Django's Redis backend needs the `redis` client: install `nai-security[redis]` (or `[all]`). Memcached and database caches need nothing extra.
 
 ## Verify
 

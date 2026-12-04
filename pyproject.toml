@@ -1,14 +1,13 @@
 [build-system]
-requires = ["setuptools>=61.0", "wheel"]
+requires = ["setuptools>=77.0.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "nai-security"
-version = "1.20.0"
+version = "2.1.0"
 description = "Django security app - IP/email/country blocking, rate limiting, login tracking, auto-blocking"
 readme = "README.md"
 license = "MIT"
-license-files = ["LICENSE"]
 requires-python = ">=3.11"
 authors = [
     {name = "Ali Nemati", email = "alinemati@nemati.ai"}
@@ -40,43 +39,38 @@ classifiers = [
     "Topic :: Security",
 ]
 dependencies = [
-    "django>=5.2",
+    "django>=5.2.18,<7",
     "geoip2>=5.0,<6",
-    "redis>=5.0,<9",
-    "requests>=2.32.4",
+    "requests>=2.33.0,<3",
 ]
 
 [project.optional-dependencies]
-axes = ["django-axes>=8.3.1,<9.0"]
-ratelimit = ["django-ratelimit>=4.1"]
-import-export = ["django-import-export>=4.0,<5"]
-unfold = ["django-unfold>=0.90"]
-celery = ["celery>=5.3,<6"]
+axes = ["django-axes>=8.3.1,<10"]
+import-export = ["django-import-export>=4.3.2,<5", "tablib>=3.10.0"]
+unfold = ["django-unfold>=0.90,<1"]
+celery = ["celery>=5.6.0,<6"]
+redis = ["redis>=7.4.0,<9"]
 all = [
-    "django-axes>=8.3.1,<9.0",
-    "django-ratelimit>=4.1",
-    "django-import-export>=4.0,<5",
-    "django-unfold>=0.90",
+    "django-axes>=8.3.1,<10",
+    "django-import-export>=4.3.2,<5",
+    "tablib>=3.10.0",
+    "django-unfold>=0.90,<1",
+    "redis>=7.4.0,<9",
 ]
 dev = [
-    "pytest>=8.0",
-    "pytest-django>=4.8",
-    "pytest-cov>=6.0",
-    "hypothesis>=6.100",
-    "time-machine>=2.16",
-    "responses>=0.25",
-    "fakeredis>=2.26",
-    "model-bakery>=1.20",
-    "mypy>=1.14",
-    "pip-audit>=2.8",
-    "pytest-randomly>=3.15",
-    "pytest-xdist>=3.6",
-    "mutmut>=3.2",
-    "packaging>=24.0",
-    "black>=25.0",
-    "ruff>=0.9",
+    "pytest>=9.2",
+    "pytest-django>=4.14",
+    "pytest-cov>=7.1",
+    "mypy>=2.4",
+    "pip-audit>=2.10",
+    "pytest-randomly>=5.1",
+    "mutmut>=3.10",
+    "packaging>=26.4",
+    "ruff>=0.17,<0.18",
+    "build>=1.6",
+    "twine>=7.0",
 ]
-docs = ["mkdocs-material>=9.6"]
+docs = ["mkdocs-material>=9.8"]
 
 [project.urls]
 Homepage = "https://github.com/nematiai/nai-security"
@@ -105,12 +99,22 @@ omit = ["*/migrations/*"]
 show_missing = true
 skip_covered = true
 
+[tool.ruff]
+line-length = 120
+extend-exclude = ["nai_security/migrations"]
+
+[tool.ruff.format]
+quote-style = "preserve"
+
 [tool.ruff.lint]
 extend-select = ["S"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101"]
+"tests/**" = ["S101", "S104", "S105", "S106", "S603"]
 "scripts/**" = ["S101", "S106"]
+"tools/**" = ["S603", "S607"]
+"nai_security/admin/**" = ["RUF012"]
+"nai_security/models/**" = ["RUF012"]
 
 [tool.mypy]
 python_version = "3.11"

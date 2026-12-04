@@ -18,6 +18,7 @@ build/
 env/
 venv/
 .venv/
+.venv-floors/
 *.log
 .DS_Store
 .idea/

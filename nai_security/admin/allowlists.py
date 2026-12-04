@@ -21,7 +21,9 @@ class WhitelistedUserAdmin(ModelAdmin):
     list_filter = ["exemption_type", "is_active", "created_at"]
     search_fields = ["user__username", "user__email", "reason"]
     readonly_fields = ["created_at", "created_by"]
-    autocomplete_fields = ["user"]
+    # raw_id, not autocomplete: admin.E040 would force every consumer's own
+    # user ModelAdmin to define search_fields or their whole admin fails to boot.
+    raw_id_fields = ["user"]
 
     fieldsets = (
         ("User", {"fields": ("user", "exemption_type")}),
@@ -34,13 +36,13 @@ class WhitelistedUserAdmin(ModelAdmin):
             obj.created_by = request.user
         super().save_model(request, obj, form, change)
 
+    @admin.display(description="Status")
     def status_badge(self, obj):
         if not obj.is_active:
             return mark_safe("<span style=\"color: red;\">Inactive</span>")
         if obj.expires_at and obj.expires_at < timezone.now():
             return mark_safe("<span style=\"color: orange;\">Expired</span>")
         return mark_safe("<span style=\"color: green;\">Active</span>")
-    status_badge.short_description = "Status"
 
 
 @admin.register(AllowedCountry)

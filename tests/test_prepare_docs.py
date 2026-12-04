@@ -88,3 +88,21 @@ def test_prepare_copies_brand_assets_when_present(tmp_path, monkeypatch):
     dest = prepare()
     assert (dest / "assets" / "logo.svg").is_file()
     assert (dest / "assets" / "favicon.ico").read_bytes() == b"\x00\x00\x01\x00"
+
+
+def test_subfolder_pages_are_built_and_linked_relative_to_the_page(tmp_path, monkeypatch):
+    import tools.prepare_docs as prep
+
+    wiki = tmp_path / "wiki"
+    (wiki / "upgrading").mkdir(parents=True)
+    (wiki / "Home.md").write_text("# NAI Security Wiki\n", encoding="utf-8")
+    (wiki / "Upgrading.md").write_text("# Upgrading\n\n- [[2.1.0]]\n", encoding="utf-8")
+    (wiki / "upgrading" / "2.1.0.md").write_text("# Upgrading to 2.1.0\n\nSee [[Configuration]].\n", encoding="utf-8")
+    monkeypatch.setattr(prep, "WIKI", wiki)
+    monkeypatch.setattr(prep, "OUT", tmp_path / ".docs-build")
+
+    dest = prepare()
+    assert "- [2.1.0](upgrading/2.1.0.md)" in (dest / "Upgrading.md").read_text(encoding="utf-8")
+    page = (dest / "upgrading" / "2.1.0.md").read_text(encoding="utf-8")
+    assert "See [Configuration](../Configuration.md)." in page
+    assert 'title: "Upgrading to 2.1.0"' in page

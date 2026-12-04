@@ -4,6 +4,7 @@
 #   make release   Interactive full release (API check first, then prompts)
 #   make bump      Interactive version bump only
 #   make test      Run pytest
+#   make test-floors  Run pytest on Python 3.11 at the lowest declared versions
 #   make build     Build sdist/wheel + twine check
 #   make publish   API check, then upload current version to PyPI
 #   make version   Show current version
@@ -13,7 +14,7 @@
 PYTHON ?= .venv/bin/python
 PYTEST ?= .venv/bin/pytest
 
-.PHONY: help check release test build publish version bump wiki docs docs-serve ensure-venv
+.PHONY: help check release test test-floors build publish version bump wiki docs docs-serve ensure-venv
 
 help:
 	@echo "Targets:"
@@ -21,6 +22,7 @@ help:
 	@echo "  make release   Interactive release (API check first, then version prompts)"
 	@echo "  make bump      Interactive version bump only"
 	@echo "  make test      Run full pytest suite"
+	@echo "  make test-floors  Run pytest on Python 3.11 at the lowest declared versions"
 	@echo "  make build     Build sdist/wheel and run twine check"
 	@echo "  make publish   Verify API token, then upload current version to PyPI"
 	@echo "  make wiki      Publish wiki/*.md pages to GitHub Wiki"
@@ -30,7 +32,7 @@ help:
 ensure-venv:
 	@if [ ! -x "$(PYTHON)" ]; then \
 		echo "Missing $(PYTHON). Create venv first:"; \
-		echo "  python3 -m venv .venv && .venv/bin/pip install -e '.[all,dev]' build twine"; \
+		echo "  uv sync --all-extras"; \
 		exit 1; \
 	fi
 
@@ -45,6 +47,11 @@ bump: ensure-venv
 
 test: ensure-venv
 	PYTHONPATH=. $(PYTEST) -q
+
+test-floors:
+	uv venv -q --python 3.11 .venv-floors
+	uv pip install -q --python .venv-floors/bin/python --resolution lowest-direct -e '.[all,celery,dev]'
+	PYTHONPATH=. .venv-floors/bin/pytest -q
 
 build: ensure-venv
 	@$(PYTHON) tools/release.py build

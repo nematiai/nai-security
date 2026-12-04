@@ -1,39 +1,43 @@
-"""
-Axes integration to use dynamic settings from SecuritySettings.
+"""Axes integration: settings that follow SecuritySettings, not the settings file.
 
-AXES_FAILURE_LIMIT is a per-request callable. AXES_COOLOFF_TIME and
-AXES_USE_ATTEMPT_EXPIRATION are booleans/timedeltas that axes reads as
-process-local settings, so we refresh them from SecuritySettings on each
-handler call (shared Django cache) instead of only on admin save.
+AXES_FAILURE_LIMIT is a per-request callable; AXES_COOLOFF_TIME and
+AXES_USE_ATTEMPT_EXPIRATION are process-local, so we refresh them from
+SecuritySettings (shared Django cache) on each handler call, not only on save.
 """
+
 import logging
+import time
 from datetime import timedelta
-from typing import Optional
 
+from axes.handlers.database import AxesDatabaseHandler
 from django.conf import settings as django_settings
 from django.http import HttpRequest
-from axes.handlers.database import AxesDatabaseHandler
 
 logger = logging.getLogger(__name__)
 
+REFRESH_ERROR_LOG_INTERVAL = 60
+_last_refresh_error_at = float('-inf')
 
-def get_dynamic_failure_limit(request: HttpRequest, credentials: Optional[dict] = None) -> int:
+
+def get_dynamic_failure_limit(request: HttpRequest, credentials: dict | None = None) -> int:
     """
     Callable for AXES_FAILURE_LIMIT that reads from SecuritySettings.
     Falls back to AXES_FAILURE_LIMIT_DEFAULT if SecuritySettings unavailable.
     """
     try:
         from nai_security.models import SecuritySettings
+
         settings = SecuritySettings.get_settings()
         return settings.max_login_attempts
-    except Exception:
+    except Exception:  # noqa: BLE001
         return getattr(django_settings, 'AXES_FAILURE_LIMIT_DEFAULT', 5)
 
 
-def refresh_axes_from_db() -> None:
+def refresh_axes_from_db(startup: bool = False) -> None:
     """Load cooloff/expiry from SecuritySettings into this process's Django settings."""
     try:
         from nai_security.models import SecuritySettings
+
         sec = SecuritySettings.get_settings()
         if sec.axes_cooloff_minutes > 0:
             django_settings.AXES_COOLOFF_TIME = timedelta(minutes=sec.axes_cooloff_minutes)
@@ -41,16 +45,23 @@ def refresh_axes_from_db() -> None:
             django_settings.AXES_COOLOFF_TIME = None
         django_settings.AXES_USE_ATTEMPT_EXPIRATION = sec.axes_attempt_expiry_enabled
     except Exception:
-        pass
+        if startup:
+            return  # the first request can precede the first migrate; no table yet is normal
+        # Throttled, not silenced: this runs on every auth request, so logging each
+        # failure would flood, and raising would make a DB blip a login outage.
+        global _last_refresh_error_at
+        now = time.monotonic()
+        if now - _last_refresh_error_at >= REFRESH_ERROR_LOG_INTERVAL:
+            _last_refresh_error_at = now
+            logger.exception("AXES_SETTINGS_REFRESH_FAILED — axes is on stale settings")
 
 
 class DynamicAxesHandler(AxesDatabaseHandler):
-    """
-    Custom Axes handler that reads settings from the SecuritySettings model.
+    """Axes handler that reads its settings from the SecuritySettings model.
 
-    Call configure_dynamic_settings() during app startup to wire up
-    AXES_FAILURE_LIMIT as a callable and set AXES_COOLOFF_TIME /
-    AXES_USE_ATTEMPT_EXPIRATION from the database.
+    configure_dynamic_settings() runs at app startup without touching the database:
+    AXES_FAILURE_LIMIT becomes a callable and AXES_CLIENT_IP_CALLABLE points at our
+    own client-IP resolver. Cooloff/expiry load on the first request (apps.py).
     """
 
     @classmethod
@@ -64,7 +75,10 @@ class DynamicAxesHandler(AxesDatabaseHandler):
             django_settings.AXES_FAILURE_LIMIT_DEFAULT = original_limit
 
         django_settings.AXES_FAILURE_LIMIT = get_dynamic_failure_limit
-        refresh_axes_from_db()
+        # Without this axes keys lockouts on raw REMOTE_ADDR, which behind the reverse
+        # proxy this package documents locks the proxy — every user — and never the attacker.
+        if not getattr(django_settings, 'AXES_CLIENT_IP_CALLABLE', None):
+            django_settings.AXES_CLIENT_IP_CALLABLE = 'nai_security.utils.get_client_ip'
 
     @classmethod
     def _update_cooloff_time(cls):
@@ -74,11 +88,7 @@ class DynamicAxesHandler(AxesDatabaseHandler):
     def _update_attempt_expiration(cls):
         refresh_axes_from_db()
 
-    # -------------------------------------------------------------------------
-    # Whitelist bypass
-    # -------------------------------------------------------------------------
-
-    def _resolve_username(self, request: Optional[HttpRequest], credentials: Optional[dict]) -> Optional[str]:
+    def _resolve_username(self, request: HttpRequest | None, credentials: dict | None) -> str | None:
         """
         Resolve the login username from credentials OR request body.
         Delegates to axes' own helper so DRF/JSON/form bodies and AXES_USERNAME_CALLABLE
@@ -86,8 +96,10 @@ class DynamicAxesHandler(AxesDatabaseHandler):
         """
         try:
             from axes.helpers import get_client_username
+
             return get_client_username(request, credentials)
         except Exception:
+            logger.exception("Username resolution failed")
             return None
 
     def _lookup_user(self, username: str):
@@ -98,6 +110,7 @@ class DynamicAxesHandler(AxesDatabaseHandler):
         """
         try:
             from django.contrib.auth import get_user_model
+
             User = get_user_model()
             user = User.objects.filter(**{User.USERNAME_FIELD: username}).first()
             if user is not None:
@@ -113,19 +126,19 @@ class DynamicAxesHandler(AxesDatabaseHandler):
 
     def _is_user_active_whitelisted(self, user) -> bool:
         """
-        Exempt the user from axes lockout only when their WhitelistedUser row
-        actually covers lockout — exemption_type 'lockout' or 'all'. A row scoped
-        to rate_limit / ip_block / geo_block applies to the SecurityMiddleware
-        path and must NOT disable brute-force lockout.
+        Exempt the user from axes lockout only when their WhitelistedUser row covers
+        lockout ('lockout' or 'all'). A rate_limit / ip_block / geo_block row applies
+        to the SecurityMiddleware path and must NOT disable brute-force lockout.
         """
         try:
             from nai_security.models import WhitelistedUser
+
             return WhitelistedUser.is_whitelisted(user, check_type=WhitelistedUser.LOCKOUT)
         except Exception:
             logger.exception("Whitelist row check failed for user_id=%s", getattr(user, 'pk', None))
             return False
 
-    def _is_request_whitelisted(self, request: Optional[HttpRequest], credentials: Optional[dict]) -> bool:
+    def _is_request_whitelisted(self, request: HttpRequest | None, credentials: dict | None) -> bool:
         """
         Unified bypass: True if the request matches ANY whitelist source —
         WhitelistedIP for the client IP, or an active WhitelistedUser for the
@@ -135,8 +148,9 @@ class DynamicAxesHandler(AxesDatabaseHandler):
         """
         if request is not None:
             try:
-                from nai_security.utils import get_client_ip
                 from nai_security.models import WhitelistedIP
+                from nai_security.utils import get_client_ip
+
                 ip = get_client_ip(request)
                 if ip and WhitelistedIP.is_whitelisted(ip):
                     return True
@@ -151,14 +165,14 @@ class DynamicAxesHandler(AxesDatabaseHandler):
             return False
         return self._is_user_active_whitelisted(user)
 
-    def is_allowed(self, request: HttpRequest, credentials: Optional[dict] = None) -> bool:
+    def is_allowed(self, request: HttpRequest, credentials: dict | None = None) -> bool:
         """Whitelisted IPs and users are always allowed — short-circuits axes checks."""
         refresh_axes_from_db()
         if self._is_request_whitelisted(request, credentials):
             return True
         return super().is_allowed(request, credentials)
 
-    def is_locked(self, request: HttpRequest, credentials: Optional[dict] = None) -> bool:
+    def is_locked(self, request: HttpRequest, credentials: dict | None = None) -> bool:
         """
         Skip lockout for any whitelisted request.
         axes 8.x renamed `is_already_locked` -> `is_locked` (called from is_allowed

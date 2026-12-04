@@ -57,6 +57,9 @@ nav:
   - Celery Tasks: Celery-Tasks.md
   - Upgrading: Upgrading.md
 
+not_in_nav: |
+  /upgrading/
+
 plugins:
   - search
   - privacy:
@@ -78,7 +81,7 @@ extra_css:
 
 extra:
   homepage: https://nemati.ai
-  version: "1.18.0"
+  version: "2.1.0"
   generator: false
   social:
     - icon: fontawesome/brands/github

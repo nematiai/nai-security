@@ -12,17 +12,11 @@ class BlockedEmail(models.Model):
         unique=True,
         validators=[EmailValidator()],
         db_index=True,
-        help_text="Email address to block from registration and login"
+        help_text="Email address to block from registration and login",
     )
-    reason = models.TextField(
-        blank=True,
-        help_text="Reason for blocking this email address"
-    )
+    reason = models.TextField(blank=True, help_text="Reason for blocking this email address")
     is_active = models.BooleanField(default=True, db_index=True)
-    is_auto_blocked = models.BooleanField(
-        default=False,
-        help_text="Automatically blocked (disposable email, etc.)"
-    )
+    is_auto_blocked = models.BooleanField(default=False, help_text="Automatically blocked (disposable email, etc.)")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -47,13 +41,15 @@ class BlockedEmail(models.Model):
     @classmethod
     def is_email_blocked(cls, email: str) -> bool:
         """Check if an email is blocked (sync version)."""
-        return cls.objects.filter(
-            email__iexact=email.strip().lower(),
-            is_active=True
-        ).exists()
+        from .security_settings import SecuritySettings
+
+        if not SecuritySettings.get_settings().email_blocking_enabled:
+            return False
+        return cls.objects.filter(email__iexact=email.strip().lower(), is_active=True).exists()
 
     @classmethod
     async def is_email_blocked_async(cls, email: str) -> bool:
         """Check if an email is blocked (async version)."""
         from asgiref.sync import sync_to_async
+
         return await sync_to_async(cls.is_email_blocked)(email)

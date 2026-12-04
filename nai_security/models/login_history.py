@@ -1,15 +1,12 @@
-from django.db import models
 from django.conf import settings
+from django.db import models
 
 
 class LoginHistory(models.Model):
     """Track successful login attempts for security monitoring."""
-    
+
     user = models.ForeignKey(
-        settings.AUTH_USER_MODEL,
-        on_delete=models.CASCADE,
-        related_name='login_history',
-        db_index=True
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='login_history', db_index=True
     )
     ip_address = models.GenericIPAddressField(db_index=True)
     country_code = models.CharField(max_length=2, blank=True, db_index=True)
@@ -19,9 +16,7 @@ class LoginHistory(models.Model):
     browser = models.CharField(max_length=100, blank=True)
     os = models.CharField(max_length=100, blank=True)
     is_suspicious = models.BooleanField(
-        default=False,
-        db_index=True,
-        help_text="Flagged as suspicious (new country, rapid IP change, etc.)"
+        default=False, db_index=True, help_text="Flagged as suspicious (new country, rapid IP change, etc.)"
     )
     suspicious_reason = models.CharField(max_length=255, blank=True)
     session_key = models.CharField(max_length=255, blank=True, db_index=True)
@@ -45,9 +40,7 @@ class LoginHistory(models.Model):
     @classmethod
     def get_user_countries(cls, user, limit=10):
         """Get distinct countries user has logged in from."""
-        return cls.objects.filter(user=user).values_list(
-            'country_code', flat=True
-        ).distinct()[:limit]
+        return cls.objects.filter(user=user).values_list('country_code', flat=True).distinct()[:limit]
 
     @classmethod
     def get_recent_logins(cls, user, limit=10):
@@ -59,15 +52,9 @@ class LoginHistory(models.Model):
         """Check if this is a new country for the user."""
         if not country_code:
             return False
-        return not cls.objects.filter(
-            user=user,
-            country_code=country_code
-        ).exists()
+        return not cls.objects.filter(user=user, country_code=country_code).exists()
 
     @classmethod
     def is_new_ip(cls, user, ip_address) -> bool:
         """Check if this is a new IP for the user."""
-        return not cls.objects.filter(
-            user=user,
-            ip_address=ip_address
-        ).exists()
+        return not cls.objects.filter(user=user, ip_address=ip_address).exists()

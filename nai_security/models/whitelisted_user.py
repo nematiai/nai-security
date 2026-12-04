@@ -1,6 +1,10 @@
+import logging
+
+from django.conf import settings
 from django.core.cache import cache
 from django.db import models
-from django.conf import settings
+
+logger = logging.getLogger(__name__)
 
 
 class WhitelistedUser(models.Model):
@@ -20,34 +24,19 @@ class WhitelistedUser(models.Model):
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
         related_name='security_whitelist',
-        help_text="User to exempt from security checks"
+        help_text="User to exempt from security checks",
     )
     exemption_type = models.CharField(
-        max_length=20,
-        choices=EXEMPTION_CHOICES,
-        default='all',
-        help_text="Type of security check to bypass"
+        max_length=20, choices=EXEMPTION_CHOICES, default='all', help_text="Type of security check to bypass"
     )
-    reason = models.TextField(
-        blank=True,
-        help_text="Reason for whitelisting this user"
-    )
-    is_active = models.BooleanField(
-        default=True,
-        help_text="Whether this whitelist entry is active"
-    )
+    reason = models.TextField(blank=True, help_text="Reason for whitelisting this user")
+    is_active = models.BooleanField(default=True, help_text="Whether this whitelist entry is active")
     created_at = models.DateTimeField(auto_now_add=True)
     created_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL,
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name='whitelists_created'
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='whitelists_created'
     )
     expires_at = models.DateTimeField(
-        null=True,
-        blank=True,
-        help_text="Optional expiration date for temporary exemptions"
+        null=True, blank=True, help_text="Optional expiration date for temporary exemptions"
     )
 
     def save(self, *args, **kwargs):
@@ -61,18 +50,14 @@ class WhitelistedUser(models.Model):
         super().delete(*args, **kwargs)
         cache.delete(f"sec_user_exempt:{user_id}")
 
-    def covers_lockout(self) -> bool:
-        """True only for exemption types that grant a login-lockout bypass."""
-        return self.exemption_type in (self.LOCKOUT, 'all')
-
     def _reset_axes_lockout(self):
         """
         Clear any active axes lockout for this user. Called on save() when the
         whitelist is active so adding a user immediately unlocks them — not just
-        permits future logins. Only a lockout-covering exemption_type qualifies;
-        a rate_limit/ip_block/geo_block row must never clear a lockout.
+        permits future logins. Only 'lockout' or 'all' qualifies; a rate_limit,
+        ip_block or geo_block row must never clear a lockout.
         """
-        if not self.covers_lockout():
+        if self.exemption_type not in (self.LOCKOUT, 'all'):
             return
         try:
             from axes.utils import reset
@@ -83,7 +68,7 @@ class WhitelistedUser(models.Model):
             if username:
                 reset(username=username)
         except Exception:
-            pass
+            logger.exception("axes reset failed for whitelisted user_id=%s", self.user_id)
 
     class Meta:
         db_table = 'security_whitelisted_user'
@@ -100,16 +85,11 @@ class WhitelistedUser(models.Model):
             return False
 
         from django.utils import timezone
+
         now = timezone.now()
 
         try:
-            whitelist = cls.objects.get(
-                user=user,
-                is_active=True,
-                exemption_type__in=[check_type, 'all']
-            )
-            if whitelist.expires_at and whitelist.expires_at < now:
-                return False
-            return True
+            whitelist = cls.objects.get(user=user, is_active=True, exemption_type__in=[check_type, 'all'])
+            return not (whitelist.expires_at and whitelist.expires_at < now)
         except cls.DoesNotExist:
             return False
