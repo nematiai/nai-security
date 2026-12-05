@@ -2,6 +2,18 @@
 
 ## 2026-12-04
 
+**2.3.0 — deploy check W011 for quantum-vulnerable JWT signing; sealed, signed security log (ML-DSA-65 or HMAC-SHA256).** Migration `0012`.
+
+| Time | Action | Files | Details | Skill |
+|------|--------|-------|---------|-------|
+| — | created | nai_security/checks_jwt.py, nai_security/checks.py, tests/test_checks_jwt.py | `W011` (Warning): `SIMPLE_JWT`/`NINJA_JWT` `ALGORITHM` or allauth `HEADLESS_JWT_ALGORITHM` (JWT strategy only, default RS256) set to `RS*`/`PS*`/`ES*`/`EdDSA`. `I011` (Info): `allauth.idp.oidc` installed or `OAUTH2_PROVIDER['OIDC_RSA_PRIVATE_KEY']` set; both hardcode RS256. Settings and defaults read from simplejwt 5.5.1, ninja-jwt 5.4.5, allauth 65.23.1, django-oauth-toolkit 3.4.2; deadlines from NIST IR 8547 final (2026-10-27) | continue |
+| — | created | nai_security/models/security_log_seal.py, nai_security/migrations/0012_securitylogseal.py, nai_security/log_seal.py, nai_security/log_signing.py | `SecurityLogSeal`: SHA-256 chain over `SecurityLog` rows in id order from row 1 and the genesis digest, one signed checkpoint per batch (≤10,000 rows, rows ≥60 s old) with `created_at` inside the signature, unique `first_id` so concurrent sealers cannot fork the chain. The sealer caches its head outside the database and refuses to seal behind it (`SealChainRolledBack`): deleting the newest seals and rewriting their rows used to get them re-signed. `verify --expect-head` pins the off-host digest; `verify --retention-days` is the auditor's own window, because `log_retention_days` sits in the database an attacker can write. Signers: ML-DSA-65 via `cryptography>=48` (`from_seed_bytes`, context `nai-security-log-seal`; API run on 48.0.0 and 51.0.1) or HMAC-SHA256 (key ≥32 chars). `--public-key` verification accepts ML-DSA seals only. Each seal logs its digest at INFO for an off-host witness | continue |
+| — | created | nai_security/management/commands/seal_security_log.py, nai_security/management/commands/verify_security_log.py, nai_security/tasks.py, nai_security/admin/logs.py | `seal_security_log` (`--public-key`), `verify_security_log` (`--public-key`, non-zero exit per problem), task `security.seal_security_log`; read-only seal admin with no delete. `cleanup_security_logs` deletes sealed rows only in whole seals past the cutoff and keeps every seal (deleting the oldest seals with their rows was undetectable) | continue |
+| — | modified | nai_security/models/security_settings.py, tests/test_deploy_checks.py | `SecuritySettings.get_settings()` reads the database when the cache is unreachable instead of raising: a cache outage crashed every request and `check --deploy` in containers that reach no Redis | manual |
+| — | modified | pyproject.toml, uv.lock, tests/test_dependencies.py | New `pq` extra = `cryptography>=48` (first release whose wheels carry ML-DSA); not in `[all]` | continue |
+| — | modified | wiki/Configuration.md, wiki/Management-Commands.md, wiki/Celery-Tasks.md, wiki/Installation.md, wiki/Home.md, README.md, wiki/upgrading/2.3.0.md, wiki/Upgrading.md, mkdocs.yml, nai_security/__init__.py, tests/test_dependency_imports.py | Docs for W011/I011 and the sealed log, including what it does not cover; version 2.3.0 | continue |
+| — | created | tests/test_log_signing.py, tests/test_log_seal.py, tests/test_admin.py | Tests: signers, edit/delete/insert/forged-signature/backdated/removed-first-or-middle-seal/garbled-digest detection, rollback refusal, pinned head, settle window, concurrent sealer, retention window, commands, task, admin | continue |
+
 **2.2.0 — opt-in instant IP blocks: leak-path probe and username spray.** Migration `0011`.
 
 | Time | Action | Files | Details | Skill |

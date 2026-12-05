@@ -1,7 +1,7 @@
 """Deployment checks for the URL surface and the response/host configuration.
 
-The perimeter's own settings (W007, W008) live in checks_perimeter, our own
-published files (W009) in checks_files and the CSP header (W010) in checks_csp;
+The perimeter's own settings (W007, W008) live in checks_perimeter, published files (W009)
+in checks_files, the CSP header (W010) in checks_csp and JWT signing (W011) in checks_jwt;
 all are re-exported here so nai_security.checks stays the single import surface.
 """
 
@@ -13,6 +13,7 @@ from django.urls.resolvers import RoutePattern, URLPattern, URLResolver
 
 from .checks_csp import check_content_security_policy  # noqa: F401
 from .checks_files import check_robots_disclosure  # noqa: F401
+from .checks_jwt import check_quantum_vulnerable_jwt  # noqa: F401
 from .checks_perimeter import check_geoip_database, check_trusted_proxy_depth  # noqa: F401
 from .paths import is_dangerous_path
 

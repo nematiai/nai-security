@@ -1,6 +1,8 @@
 import tempfile
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
+from django.db import DatabaseError
 from django.test import TestCase, override_settings
 
 from nai_security.checks import check_geoip_database, check_trusted_proxy_depth
@@ -62,3 +64,22 @@ class PerimeterDeployCheckTest(TestCase):
 
         names = {c.__name__ for c in registry.registry.get_checks(include_deployment_checks=True)}
         self.assertLessEqual({'check_trusted_proxy_depth', 'check_geoip_database'}, names)
+
+    def test_survives_an_unreachable_cache_and_database(self):
+        """`check --deploy` in an isolated container reaches neither Redis nor the DB;
+        a cache error used to escape the DatabaseError guard and abort every check."""
+        with (
+            patch('nai_security.models.security_settings.cache.get', side_effect=ConnectionError),
+            patch.object(SecuritySettings.objects, 'filter', side_effect=DatabaseError),
+        ):
+            self.assertEqual(check_geoip_database(None), [])
+
+
+class SettingsCacheOutageTest(TestCase):
+    def test_reads_the_database_when_the_cache_is_down(self):
+        SecuritySettings.objects.create(pk=1, auto_block_ip_threshold=42)
+        with (
+            patch('nai_security.models.security_settings.cache.get', side_effect=ConnectionError),
+            patch('nai_security.models.security_settings.cache.set', side_effect=ConnectionError),
+        ):
+            self.assertEqual(SecuritySettings.get_settings().auto_block_ip_threshold, 42)

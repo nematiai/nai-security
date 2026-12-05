@@ -35,6 +35,30 @@ exit status will start reporting failures it used to swallow.
 
 Ensure `GEOIP_PATH` points at the resulting `.mmdb` file (or the path your command writes to).
 
+## seal_security_log
+
+Signs new `SecurityLog` rows into the seal chain; the `security.seal_security_log` task runs the same thing.
+Needs `NAI_SECURITY_LOG_MLDSA_SEED` or `NAI_SECURITY_LOG_SIGNING_KEY` (see [[Configuration]] → *Sealed security log*).
+
+```bash
+python manage.py seal_security_log                 # seal what is new
+python manage.py seal_security_log --public-key    # print the ML-DSA-65 public key
+```
+
+## verify_security_log
+
+Checks every seal: its signature, its link to the seal before it, and the rows it covers. Exits non-zero and
+prints one line per problem when anything was edited, deleted, inserted or forged.
+
+```bash
+python manage.py verify_security_log
+python manage.py verify_security_log --public-key <hex>      # ML-DSA only; an auditor needs no seed
+python manage.py verify_security_log --expect-head <digest>  # latest SECURITY_LOG_SEALED digest, shipped off-host
+python manage.py verify_security_log --retention-days 90     # seals older than this may have no rows left
+```
+
+`seal_security_log` refuses to run when seals were deleted behind the head it last wrote; verify first.
+
 ## sync_security_lists
 
 Syncs public disposable-email domains and/or bad-bot user agents into your DB.

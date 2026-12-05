@@ -52,7 +52,7 @@ test: ensure-venv
 
 test-floors:
 	uv venv -q --python 3.11 .venv-floors
-	uv pip install -q --python .venv-floors/bin/python --resolution lowest-direct -e '.[all,celery,dev]'
+	uv pip install -q --python .venv-floors/bin/python --resolution lowest-direct -e '.[all,celery,dev,pq]'
 	PYTHONPATH=. .venv-floors/bin/pytest -q
 
 build: ensure-venv

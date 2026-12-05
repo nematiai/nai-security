@@ -134,6 +134,7 @@ python manage.py download_geoip
 - `django-unfold >= 0.90, < 1` — admin UI theme; without it falls back to standard Django admin (0.100+ needs Python >= 3.12)
 - `redis >= 7.4.0, < 9` — for Django's Redis cache backend (`pip install nai-security[redis]`, included in `[all]`)
 - `celery >= 5.6.0, < 6` — background tasks (auto-block processing, sync, reports); without it tasks are no-ops (`pip install nai-security[celery]`)
+- `cryptography >= 48` — ML-DSA-65 (post-quantum) signatures on sealed security logs (`pip install nai-security[pq]`); without it, seals can only use HMAC-SHA256
 
 ## Axes Integration
 

@@ -22,6 +22,10 @@ CELERY_BEAT_SCHEDULE = {
         "task": "security.cleanup_expired_blocks",
         "schedule": crontab(minute=0, hour="*"),
     },
+    "security-seal-logs": {
+        "task": "security.seal_security_log",
+        "schedule": crontab(minute="*/15"),
+    },
     "security-cleanup-logs": {
         "task": "security.cleanup_security_logs",
         "schedule": crontab(minute=30, hour=3),
@@ -43,7 +47,8 @@ CELERY_BEAT_SCHEDULE = {
 |------|---------|
 | `security.process_auto_blocks` | Evaluate recent events and auto-block IPs/countries |
 | `security.cleanup_expired_blocks` | Deactivate expired temporary blocks |
-| `security.cleanup_security_logs` | Delete `SecurityLog` rows older than `SecuritySettings.log_retention_days` (default 90; `0` keeps everything), in batches |
+| `security.cleanup_security_logs` | Delete `SecurityLog` rows older than `SecuritySettings.log_retention_days` (default 90; `0` keeps everything), in batches; with seals, only rows of whole seals past the cutoff (seals are kept) |
+| `security.seal_security_log` | Sign new `SecurityLog` rows into the tamper-evident seal chain (needs a signing key, see [[Configuration]]); returns `{'sealed': n}` or `{'error': ...}` |
 | `security.sync_security_lists` | Refresh disposable domains / bad bots |
 | `security.generate_security_report` | Produce periodic security summary |
 
