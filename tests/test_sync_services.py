@@ -103,7 +103,9 @@ class SyncAllTest(SyncBaseTest):
     def test_returns_both_legs(self):
         with patch(REQUESTS_GET, return_value=_Response('mailinator.com\n')):
             result = sync_all()
-        self.assertEqual(set(result), {'disposable_domains', 'bad_bots'})
+        self.assertEqual(
+            set(result), {'disposable_domains', 'bad_bots', 'ai_crawlers', 'crawler_ranges', 'spamhaus', 'tor'}
+        )
         self.assertEqual(result['disposable_domains']['status'], 'success')
         self.assertEqual(result['bad_bots']['status'], 'success')
 

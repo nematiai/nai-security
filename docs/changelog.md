@@ -1,5 +1,26 @@
 # Changelog
 
+## 2026-12-05
+
+**2.4.0 — four fixes (cache outage 500s, lost counter hits, alerts never sent, GeoIP from MaxMind) and 17 opt-in defences.** Migration `0013`.
+
+| Time | Action | Files | Details | Skill |
+|------|--------|-------|---------|-------|
+| — | created | nai_security/cache.py | `SoftCache` wraps the Django cache: any backend error is logged and answered with a miss, so a Redis outage no longer turns every request into a 500. `hit()` (add + incr) and `distinct()` replace read-modify-write counters that lost hits under concurrency | continue |
+| — | created | nai_security/alerts.py, nai_security/tasks_extra.py | Auto-block and credential-stuffing alerts by email and Telegram, capped per hour; queued through Celery, sent inline if the broker is down; the bot token never reaches a log | continue |
+| — | modified | nai_security/management/commands/download_geoip.py, nai_security/maxmind.py, nai_security/asn.py | MaxMind direct download with licence key and published SHA-256; `--edition ASN`; mirror path kept with a deprecation warning | continue |
+| — | created | nai_security/models/blocked_network.py, nai_security/networks.py, nai_security/services/block_policy.py, nai_security/services/auto_blocker.py | `BlockedNetwork` (CIDR) and `CrawlerRange`; in-process network index rebuilt on change; IPv6 auto-blocks cover the `/64`; escalating ban length | continue |
+| — | modified | nai_security/middleware/rate_limit.py, nai_security/models/rate_limit_rule.py | 429 carries `Retry-After` and `X-RateLimit-*`; rules keyed by IP, user or header (hashed); sliding window | continue |
+| — | created | nai_security/services/feeds.py, nai_security/services/crawler_feeds.py, nai_security/middleware/guards.py, nai_security/crawlers.py | Spamhaus DROP and Tor exits with a feed guard; ai-robots-txt by purpose; verified crawler ranges; fake-crawler and hosting-network checks | continue |
+| — | created | nai_security/login_guards.py, nai_security/pwned.py, nai_security/honeypot.py, nai_security/templatetags/ | Credential stuffing (one account, many IPs); HIBP k-anonymity check after login and as a password validator; decoy paths and hidden form field | continue |
+| — | created | nai_security/challenge.py, nai_security/edge.py, nai_security/dashboard.py, nai_security/admin/networks.py, nai_security/templates/ | Turnstile challenge for auto-blocked visitors (signed, IP-bound pass); Cloudflare IP Access Rules push; admin dashboard | continue |
+| — | created | nai_security/views.py, nai_security/urls.py, nai_security/checks_csp.py, nai_security/checks_hardening.py | CSP report endpoint (size and per-IP caps), `security.txt` view, deploy checks W012–W017 | continue |
+| — | modified | pyproject.toml, uv.lock, README.md, tests/test_dependencies.py | Version 2.4.0; `django-import-export>=4.4.6` | continue |
+| — | modified | wiki/*.md, wiki/upgrading/2.4.0.md | Docs for every setting and the upgrade notes | continue |
+| — | modified | nai_security/middleware/security.py, nai_security/honeypot.py, nai_security/services/auto_blocker.py, nai_security/challenge.py, nai_security/models/blocked_ip.py, nai_security/models/blocked_network.py | Pre-release security review: a hard network block now wins over an exact auto-block (an attacker inside a manual/feed range could earn an auto row and solve the challenge); honeypot traps hit cross-site never block and log as `HONEYPOT_CROSS_SITE`; those rows, CSP reports, challenge passes and breached-password logins no longer count toward auto-blocks (a third-party page could get visitors blocked); the challenge redirect escapes a leading `//`; edge rule and index cleanup moved to `post_delete` so admin bulk deletes run it | security-review |
+| — | modified | nai_security/models/{whitelisted_ip,whitelisted_user,blocked_country,allowed_country,blocked_user_agent,rate_limit_rule}.py, nai_security/pwned.py, nai_security/middleware/security.py, nai_security/views.py | Cache clears moved from `Model.delete()` to `post_delete` receivers, so admin "delete selected" and queryset deletes take effect at once instead of after up to 5 minutes (a removed whitelist entry kept bypassing); a block cached by a 2.3.0 worker is re-read during a rolling upgrade; the breached-password receiver no longer fails a login when authenticate() and login() see different request wrappers; a non-numeric `Content-Length` on the CSP endpoint answers 400, not 500; with `sync_ai_crawlers` on, the AI toggles also govern the AI names `sync_bad_bots` added (they were silently skipped) | continue |
+| — | created | tests/test_v240_*.py, tests/_v240.py | 104 tests; the fix tests fail on 2.3.0, the review fixes' tests fail without them | continue |
+
 ## 2026-12-04
 
 **2.3.0 — deploy check W011 for quantum-vulnerable JWT signing; sealed, signed security log (ML-DSA-65 or HMAC-SHA256).** Migration `0012`.

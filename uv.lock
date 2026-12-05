@@ -2245,7 +2245,7 @@ wheels = [
 
 [[package]]
 name = "nai-security"
-version = "2.3.0"
+version = "2.4.0"
 source = { editable = "." }
 dependencies = [
     { name = "django", version = "5.2.20", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
@@ -2310,8 +2310,8 @@ requires-dist = [
     { name = "django", specifier = ">=5.2.18,<7" },
     { name = "django-axes", marker = "extra == 'all'", specifier = ">=8.3.1,<10" },
     { name = "django-axes", marker = "extra == 'axes'", specifier = ">=8.3.1,<10" },
-    { name = "django-import-export", marker = "extra == 'all'", specifier = ">=4.3.2,<5" },
-    { name = "django-import-export", marker = "extra == 'import-export'", specifier = ">=4.3.2,<5" },
+    { name = "django-import-export", marker = "extra == 'all'", specifier = ">=4.4.6,<5" },
+    { name = "django-import-export", marker = "extra == 'import-export'", specifier = ">=4.4.6,<5" },
     { name = "django-unfold", marker = "extra == 'all'", specifier = ">=0.90,<1" },
     { name = "django-unfold", marker = "extra == 'unfold'", specifier = ">=0.90,<1" },
     { name = "geoip2", specifier = ">=5.0,<6" },

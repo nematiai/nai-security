@@ -30,13 +30,17 @@ CELERY_BEAT_SCHEDULE = {
         "task": "security.cleanup_security_logs",
         "schedule": crontab(minute=30, hour=3),
     },
-    "security-sync-lists": {
+    "security-sync-lists": {  # daily (drop day_of_week) when a feed is on
         "task": "security.sync_security_lists",
         "schedule": crontab(minute=0, hour=0, day_of_week=0),
     },
     "security-daily-report": {
         "task": "security.generate_security_report",
         "schedule": crontab(minute=0, hour=6),
+    },
+    "security-edge-push": {  # only with push_blocks_to_edge
+        "task": "security.push_edge_blocks",
+        "schedule": crontab(minute="*/5"),
     },
 }
 ```
@@ -49,7 +53,10 @@ CELERY_BEAT_SCHEDULE = {
 | `security.cleanup_expired_blocks` | Deactivate expired temporary blocks |
 | `security.cleanup_security_logs` | Delete `SecurityLog` rows older than `SecuritySettings.log_retention_days` (default 90; `0` keeps everything), in batches; with seals, only rows of whole seals past the cutoff (seals are kept) |
 | `security.seal_security_log` | Sign new `SecurityLog` rows into the tamper-evident seal chain (needs a signing key, see [[Configuration]]); returns `{'sealed': n}` or `{'error': ...}` |
-| `security.sync_security_lists` | Refresh disposable domains / bad bots |
-| `security.generate_security_report` | Produce periodic security summary |
+| `security.sync_security_lists` | Refresh disposable domains, bad bots, and the enabled feeds (AI crawlers, crawler ranges, Spamhaus DROP, Tor exits). Run daily when a feed is on |
+| `security.push_edge_blocks` | Mirror blocks to Cloudflare and lift expired ones; returns `{'created': n, 'removed': n}` |
+| `security.send_security_alert` | Deliver one alert by email / Telegram; queued by the package, not scheduled |
+| `security.remove_edge_rule` | Delete the Cloudflare rule of a deleted block; queued by the package, not scheduled |
+| `security.generate_security_report` | Last-24-hour summary (same numbers as the admin dashboard) |
 
 Tune thresholds in **SecuritySettings** before enabling aggressive auto-block.

@@ -1,5 +1,8 @@
-from django.core.cache import cache
 from django.db import models
+from django.db.models.signals import post_delete
+from django.dispatch import receiver
+
+from ..cache import cache
 
 
 class WhitelistedIP(models.Model):
@@ -27,12 +30,12 @@ class WhitelistedIP(models.Model):
         super().save(*args, **kwargs)
         cache.delete(f"sec_whitelist:{self.ip_address}")
 
-    def delete(self, *args, **kwargs):
-        ip = self.ip_address
-        super().delete(*args, **kwargs)
-        cache.delete(f"sec_whitelist:{ip}")
-
     @classmethod
     def is_whitelisted(cls, ip_address: str) -> bool:
         """Check if IP is whitelisted."""
         return cls.objects.filter(ip_address=ip_address, is_active=True).exists()
+
+
+@receiver(post_delete, sender=WhitelistedIP)
+def _forget_whitelisted_ip(sender, instance, **kwargs):
+    cache.delete(f"sec_whitelist:{instance.ip_address}")

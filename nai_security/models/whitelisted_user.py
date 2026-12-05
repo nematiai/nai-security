@@ -1,8 +1,11 @@
 import logging
 
 from django.conf import settings
-from django.core.cache import cache
 from django.db import models
+from django.db.models.signals import post_delete
+from django.dispatch import receiver
+
+from ..cache import cache
 
 logger = logging.getLogger(__name__)
 
@@ -44,11 +47,6 @@ class WhitelistedUser(models.Model):
         cache.delete(f"sec_user_exempt:{self.user_id}")
         if self.is_active:
             self._reset_axes_lockout()
-
-    def delete(self, *args, **kwargs):
-        user_id = self.user_id
-        super().delete(*args, **kwargs)
-        cache.delete(f"sec_user_exempt:{user_id}")
 
     def _reset_axes_lockout(self):
         """
@@ -93,3 +91,8 @@ class WhitelistedUser(models.Model):
             return not (whitelist.expires_at and whitelist.expires_at < now)
         except cls.DoesNotExist:
             return False
+
+
+@receiver(post_delete, sender=WhitelistedUser)
+def _forget_whitelisted_user(sender, instance, **kwargs):
+    cache.delete(f"sec_user_exempt:{instance.user_id}")

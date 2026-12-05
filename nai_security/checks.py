@@ -11,8 +11,15 @@ from django.core.exceptions import ImproperlyConfigured
 from django.urls import get_resolver
 from django.urls.resolvers import RoutePattern, URLPattern, URLResolver
 
-from .checks_csp import check_content_security_policy  # noqa: F401
+from .checks_csp import check_content_security_policy, check_weak_content_security_policy  # noqa: F401
 from .checks_files import check_robots_disclosure  # noqa: F401
+from .checks_hardening import (  # noqa: F401
+    check_celery_pickle,
+    check_custom_500,
+    check_legacy_cookie_salt,
+    check_security_txt,
+    check_staff_mfa,
+)
 from .checks_jwt import check_quantum_vulnerable_jwt  # noqa: F401
 from .checks_perimeter import check_geoip_database, check_trusted_proxy_depth  # noqa: F401
 from .paths import is_dangerous_path

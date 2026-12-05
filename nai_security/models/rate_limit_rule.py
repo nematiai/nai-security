@@ -1,15 +1,29 @@
 import logging
+from typing import NamedTuple
 
-from django.core.cache import cache
 from django.db import models
+from django.db.models.signals import post_delete
+from django.dispatch import receiver
 
+from ..cache import cache
 from ..paths import _normalize
 
 logger = logging.getLogger(__name__)
 
-RATE_LIMIT_RULE_CACHE_KEY = "sec_rate_limit_rules"
+RATE_LIMIT_RULE_CACHE_KEY = "sec_rate_limit_rules:v2"
 
 _PERIOD_SECONDS = {'s': 1, 'm': 60, 'h': 3600, 'd': 86400}
+
+
+class Rule(NamedTuple):
+    pk: int
+    prefix: str
+    method: str
+    limit: int
+    period: int
+    key_by: str
+    key_header: str
+    sliding: bool
 
 
 class RateLimitRule(models.Model):
@@ -51,6 +65,19 @@ class RateLimitRule(models.Model):
     )
     rate = models.CharField(max_length=20, choices=RATE_CHOICES, default='100/m')
     method = models.CharField(max_length=10, choices=METHOD_CHOICES, default='ALL')
+    KEY_CHOICES = [
+        ('ip', 'Client IP (IPv6 grouped by prefix)'),
+        ('user', 'Signed-in user, else client IP'),
+        ('header', 'Request header value (API key), else client IP'),
+    ]
+    key_by = models.CharField(max_length=10, choices=KEY_CHOICES, default='ip')
+    key_header = models.CharField(
+        max_length=100, blank=True, help_text="Header counted when keyed by header, e.g. X-API-Key"
+    )
+    sliding_window = models.BooleanField(
+        default=False,
+        help_text="Weigh the previous window in, so a burst across a window boundary cannot reach 2x the limit",
+    )
     is_active = models.BooleanField(default=True, db_index=True)
     block_count = models.PositiveIntegerField(default=0, help_text="Times this rule triggered")
     created_at = models.DateTimeField(auto_now_add=True)
@@ -67,20 +94,16 @@ class RateLimitRule(models.Model):
         super().save(*args, **kwargs)
         cache.delete(RATE_LIMIT_RULE_CACHE_KEY)
 
-    def delete(self, *args, **kwargs):
-        super().delete(*args, **kwargs)
-        cache.delete(RATE_LIMIT_RULE_CACHE_KEY)
-
     def __str__(self):
         return f"{self.name}: {self.path_pattern} ({self.rate})"
 
     @classmethod
-    def active_rules(cls) -> list[tuple]:
-        """Enforceable rules as (pk, prefix, method, limit, period_seconds),
-        longest prefix first so the most specific rule wins. One cache key."""
+    def active_rules(cls) -> list[Rule]:
+        """Enforceable rules, longest prefix first so the most specific rule wins. One cache key."""
         rules = cache.get(RATE_LIMIT_RULE_CACHE_KEY)
         if rules is None:
-            rows = cls.objects.filter(is_active=True).values_list('pk', 'path_pattern', 'method', 'rate')
+            fields = ('pk', 'path_pattern', 'method', 'rate', 'key_by', 'key_header', 'sliding_window')
+            rows = cls.objects.filter(is_active=True).values_list(*fields)
             rules = sorted(
                 (r for r in (cls._compile(*row) for row in rows) if r),
                 key=lambda rule: len(rule[1]),
@@ -90,10 +113,15 @@ class RateLimitRule(models.Model):
         return rules
 
     @staticmethod
-    def _compile(pk, path_pattern, method, rate):
+    def _compile(pk, path_pattern, method, rate, key_by='ip', key_header='', sliding=False):
         limit, _, period = rate.partition('/')
         seconds = _PERIOD_SECONDS.get(period)
         if not seconds or not limit.isdigit() or not path_pattern.strip():
             logger.warning("RATE_LIMIT_RULE_IGNORED: rule %s has rate %r", pk, rate)
             return None
-        return (pk, _normalize(path_pattern), method, int(limit), seconds)
+        return Rule(pk, _normalize(path_pattern), method, int(limit), seconds, key_by, key_header.strip(), sliding)
+
+
+@receiver(post_delete, sender=RateLimitRule)
+def _forget_rate_limit_rule(sender, instance, **kwargs):
+    cache.delete(RATE_LIMIT_RULE_CACHE_KEY)

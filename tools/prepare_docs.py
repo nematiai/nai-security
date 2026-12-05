@@ -16,7 +16,7 @@ ASSETS = ROOT / "docs" / "assets"
 WIKI_LINK = re.compile(r"\[\[([^\]|#]+)(?:#[^\]|]+)?(?:\|([^\]]+))?\]\]")
 
 PAGE_META = {
-    "index.md": "Django security package for IP, country, email, and user-agent blocking, GeoIP, rate-limit logging, and django-axes lockout.",
+    "index.md": "Django security package: IP, network, country, email and user-agent blocking, rate limits, honeypots, login-attack detection and django-axes lockout.",
     "Installation.md": "Install nai-security, add middleware after AuthenticationMiddleware, configure GeoIP, and migrate.",
     "Configuration.md": "Django settings for nai-security: GEOIP_PATH, exempt paths, NAI_SECURITY_TRUST_PROXY_HEADERS, and admin SecuritySettings.",
     "Admin-Guide.md": "Manage blocked IPs, countries, emails, user agents, whitelist, login history, and SecuritySettings in Django admin.",

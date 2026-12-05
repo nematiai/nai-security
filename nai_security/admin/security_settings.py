@@ -65,8 +65,44 @@ class SecuritySettingsAdmin(ModelAdmin):
                     "auto_block_path_probe",
                     "auto_block_spray_usernames",
                     "auto_block_spray_window_minutes",
+                    "auto_block_escalation_factor",
+                    "auto_block_max_duration_hours",
+                    "challenge_auto_blocks",
+                    "push_blocks_to_edge",
                 )
             },
+        ),
+        (
+            "Feeds",
+            {
+                "fields": (
+                    "sync_spamhaus_drop",
+                    "sync_tor_exits",
+                    "sync_ai_crawlers",
+                    "block_ai_training",
+                    "block_ai_search",
+                    "block_ai_assistants",
+                    "verify_crawlers",
+                ),
+                "description": "Applied by the sync_security_lists task; run it daily. Spamhaus DROP data "
+                "© The Spamhaus Project; ai-robots-txt list under the MIT licence.",
+            },
+        ),
+        (
+            "Login Attacks",
+            {
+                "fields": (
+                    "credential_stuffing_ips",
+                    "credential_stuffing_window_minutes",
+                    "check_pwned_passwords",
+                    "flag_hosting_logins",
+                    "hosting_blocked_paths",
+                ),
+            },
+        ),
+        (
+            "Honeypots",
+            {"fields": ("honeypot_paths", "honeypot_field_enabled", "honeypot_auto_block")},
         ),
         (
             "Auto-Block Country Settings",

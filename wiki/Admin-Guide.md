@@ -16,7 +16,12 @@ Singleton row controlling global toggles and thresholds:
   (`Sec-Fetch-Site` other than `none` for a probe, `cross-site`/`same-site` for a login) never triggers a block.
   Set the proxy settings first: behind a proxy whose headers are not trusted, every client looks like the
   proxy's address, and one probe blocks the whole site
-- Suspicious login alerts
+- Escalating bans (`auto_block_escalation_factor`, `auto_block_max_duration_hours`), Turnstile challenge
+  instead of a 403 for auto-blocks, push to Cloudflare
+- **Feeds**: Spamhaus DROP, Tor exits, AI crawlers by purpose, verified crawler ranges
+- **Login attacks**: credential stuffing, leaked passwords, hosting networks
+- **Honeypots**: decoy paths, hidden form field
+- Suspicious login alerts (email / Telegram, see [[Configuration]])
 - List sync options
 - Axes login attempt / cooloff / attempt expiry
 
@@ -27,6 +32,7 @@ Open this first and enable only what you need.
 | Model | Purpose |
 |-------|---------|
 | `BlockedIP` | Deny specific IPs (optional expiry) |
+| `BlockedNetwork` | Deny CIDR ranges; also holds IPv6 `/64` auto-blocks and feed rows |
 | `WhitelistedIP` | Always allow IP (bypass middleware + axes) |
 | `BlockedCountry` | Deny countries |
 | `AllowedCountry` | Allow-only country list (allowlist mode) |
@@ -41,11 +47,12 @@ Open this first and enable only what you need.
 | `SecurityLog` | Security events (blocks, rate limits, auto-blocks) |
 | `LoginHistory` | Per-login history + suspicious flags |
 
-These are typically read-only in admin.
+These are typically read-only in admin. **Dashboard:** `/admin/nai_security/securitylog/dashboard/` — events in
+the last 24 h and 14 days, top IPs and countries, active blocks, last log seal.
 
 ## Rate limits
 
-`RateLimitRule` rows are enforced by `RateLimitLoggingMiddleware`: a request past the limit gets a **429**. Limits are per client IP over a fixed window, the longest matching path prefix wins, and django-ratelimit's per-view decorators are unaffected.
+`RateLimitRule` rows are enforced by `RateLimitLoggingMiddleware`: a request past the limit gets a **429**. Limits count per client IP (an IPv6 `/64` is one client), per signed-in user (`key_by=user`, anonymous falls back to the IP) or per header value such as an API key (`key_by=header`, stored hashed), over a fixed window or a sliding one (`sliding_window`). The 429 carries `Retry-After` and `X-RateLimit-*`. The longest matching path prefix wins, and django-ratelimit's per-view decorators are unaffected.
 
 ## Import / export
 

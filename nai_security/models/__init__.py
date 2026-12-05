@@ -3,6 +3,7 @@ from .blocked_country import BlockedCountry
 from .blocked_domain import BlockedDomain
 from .blocked_email import BlockedEmail
 from .blocked_ip import BlockedIP
+from .blocked_network import BlockedNetwork, CrawlerRange
 from .blocked_user_agent import BlockedUserAgent
 from .login_history import LoginHistory
 from .rate_limit_rule import RateLimitRule
@@ -18,7 +19,9 @@ __all__ = [
     'BlockedDomain',
     'BlockedEmail',
     'BlockedIP',
+    'BlockedNetwork',
     'BlockedUserAgent',
+    'CrawlerRange',
     'LoginHistory',
     'RateLimitRule',
     'SecurityLog',

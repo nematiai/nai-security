@@ -1,14 +1,16 @@
 import logging
 
-from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
+from ..cache import cache
+from .security_settings_ext import SecuritySettingsV24
+
 logger = logging.getLogger(__name__)
 
 
-class SecuritySettings(models.Model):
+class SecuritySettings(SecuritySettingsV24):
     """
     Global security settings (singleton model).
     Configurable thresholds for automation.
@@ -140,6 +142,11 @@ class SecuritySettings(models.Model):
         self.pk = 1
         super().save(*args, **kwargs)
         cache.delete('security_settings')
+        from ..networks import bump_index
+        from ..services.crawler_feeds import apply_ai_policy
+
+        bump_index('blocked')
+        apply_ai_policy(self)
         try:
             from nai_security.handlers.axes_integration import refresh_axes_from_db
 

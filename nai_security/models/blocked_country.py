@@ -1,5 +1,8 @@
-from django.core.cache import cache
 from django.db import models
+from django.db.models.signals import post_delete
+from django.dispatch import receiver
+
+from ..cache import cache
 
 
 class BlockedCountry(models.Model):
@@ -124,11 +127,11 @@ class BlockedCountry(models.Model):
         super().save(*args, **kwargs)
         cache.delete_many([f"sec_blocked_country:{self.code}", "sec_blocked_country:__any__"])
 
-    def delete(self, *args, **kwargs):
-        code = self.code
-        super().delete(*args, **kwargs)
-        cache.delete_many([f"sec_blocked_country:{code}", "sec_blocked_country:__any__"])
-
     def __str__(self):
         auto = " [AUTO]" if self.is_auto_blocked else ""
         return f"{self.name} ({self.code}){auto}"
+
+
+@receiver(post_delete, sender=BlockedCountry)
+def _forget_blocked_country(sender, instance, **kwargs):
+    cache.delete_many([f"sec_blocked_country:{instance.code}", "sec_blocked_country:__any__"])

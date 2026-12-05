@@ -127,10 +127,10 @@ class UsernameSprayTest(TestCase):
 
     def test_failures_older_than_the_window_do_not_count(self):
         start = time.time()
-        with mock.patch('nai_security.signals.time.time', return_value=start):
+        with mock.patch('time.time', return_value=start):
             for i in range(9):
                 self._fail(f'user{i}')
-        with mock.patch('nai_security.signals.time.time', return_value=start + 601):
+        with mock.patch('time.time', return_value=start + 601):
             self._fail('user9')
         self.assertFalse(_blocked('7.7.7.7'))
 
@@ -142,7 +142,9 @@ class UsernameSprayTest(TestCase):
 
     def test_usernames_are_not_kept_in_clear(self):
         self._fail('secret-admin')
-        self.assertNotIn('secret-admin', repr(cache.get('sec_spray:7.7.7.7')))
+        keys = [k for k in cache._cache if 'sec_spray' in k]
+        self.assertTrue(keys)
+        self.assertNotIn('secret-admin', repr(keys))
 
     def test_a_failure_without_a_request_is_ignored(self):
         user_login_failed.send(sender=__name__, credentials={'username': 'x'}, request=None)

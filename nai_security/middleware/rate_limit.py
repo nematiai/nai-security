@@ -1,10 +1,13 @@
+import hashlib
 import logging
+import math
 import time
 
-from django.core.cache import cache
 from django.http import HttpResponse
 
+from ..cache import cache, hit
 from ..models import SecurityLog
+from ..networks import ip_group
 from ..paths import _normalize, exempt_path_matcher
 from ..utils import get_client_ip, is_local_request
 from .lookups import get_user_exemption, increment_block_count, is_ip_whitelisted
@@ -14,17 +17,31 @@ logger = logging.getLogger(__name__)
 RATE_LIMIT_EXEMPTIONS = ('all', 'rate_limit')
 
 
-def _over_limit(rule, ip_address: str) -> bool:
-    pk, _, _, limit, period = rule
-    # Fixed window, cache-only: a burst straddling the boundary can see up to 2x the
-    # limit. The same trade django-ratelimit makes, and the reason this costs no query.
-    cache_key = f"sec_rl:{pk}:{ip_address}:{int(time.time() // period)}"
-    try:
-        count = cache.incr(cache_key)
-    except ValueError:
-        cache.set(cache_key, 1, period)
-        return False
-    return count > limit
+def client_key(rule, request, ip_address: str) -> str:
+    """Who the rule counts. A header key is hashed: API keys are secrets, cache keys are not."""
+    if rule.key_by == 'user':
+        user = getattr(request, 'user', None)
+        if user is not None and user.is_authenticated:
+            return f"u{user.pk}"
+    elif rule.key_by == 'header' and rule.key_header:
+        value = request.headers.get(rule.key_header, '')
+        if value:
+            return 'h' + hashlib.sha256(value.encode()).hexdigest()[:32]
+    return ip_group(ip_address)
+
+
+def retry_after(rule, key: str) -> int:
+    """Seconds until key may retry; 0 while under the limit, and 0 when the cache is down,
+    because a perimeter that 500s every request is worse than one that stops counting."""
+    now = time.time()
+    window = int(now // rule.period)
+    base = f"sec_rl:{rule.pk}:{key}"
+    count: float = hit(f"{base}:{window}", rule.period * 2 if rule.sliding else rule.period)
+    if count and rule.sliding:
+        count += (cache.get(f"{base}:{window - 1}") or 0) * (1 - (now % rule.period) / rule.period)
+    if count <= rule.limit:
+        return 0
+    return max(1, math.ceil(rule.period - now % rule.period))
 
 
 class RateLimitLoggingMiddleware:
@@ -47,8 +64,10 @@ class RateLimitLoggingMiddleware:
         rule = self._matching_rule(request)
         if rule is not None:
             ip_address = get_client_ip(request)
-            if not self._is_exempt_request(request, ip_address) and _over_limit(rule, ip_address):
-                return self._deny(rule, request, ip_address)
+            if not self._is_exempt_request(request, ip_address):
+                wait = retry_after(rule, client_key(rule, request, ip_address))
+                if wait:
+                    return self._deny(rule, request, ip_address, wait)
 
         return self._log_if_limited(request, self.get_response(request))
 
@@ -61,8 +80,7 @@ class RateLimitLoggingMiddleware:
 
         path = _normalize(request.path)
         for rule in rules:
-            prefix, method = rule[1], rule[2]
-            if method in ('ALL', request.method) and (path == prefix or path.startswith(prefix + '/')):
+            if rule.method in ('ALL', request.method) and (path == rule.prefix or path.startswith(rule.prefix + '/')):
                 return rule
         return None
 
@@ -76,12 +94,16 @@ class RateLimitLoggingMiddleware:
             return False
         return get_user_exemption(user.pk) in RATE_LIMIT_EXEMPTIONS
 
-    def _deny(self, rule, request, ip_address: str):
+    def _deny(self, rule, request, ip_address: str, wait: int):
         from ..models import RateLimitRule
 
-        increment_block_count(RateLimitRule, rule[0], f"sec_rl_blocks:{rule[0]}")
+        increment_block_count(RateLimitRule, rule.pk, f"sec_rl_blocks:{rule.pk}")
         self._log(request, ip_address)
-        return HttpResponse("Rate limit exceeded", status=429)
+        response = HttpResponse("Rate limit exceeded", status=429)
+        response['Retry-After'] = str(wait)
+        response['X-RateLimit-Limit'] = str(rule.limit)
+        response['X-RateLimit-Remaining'] = '0'
+        return response
 
     def _log_if_limited(self, request, response):
         if not getattr(request, 'limited', False):

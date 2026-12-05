@@ -40,7 +40,7 @@ class TestRuntimeImportContracts:
 
         project = _load_project()
         assert re.fullmatch(r"\d+\.\d+\.\d+", project["version"])
-        assert project["version"] == "2.3.0"
+        assert project["version"] == "2.4.0"
         assert nai_security.__version__ == project["version"]
 
     def test_declared_license_ships_with_the_package(self):

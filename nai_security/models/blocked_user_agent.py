@@ -1,9 +1,12 @@
 import re
 from functools import cached_property
 
-from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.db import models
+from django.db.models.signals import post_delete
+from django.dispatch import receiver
+
+from ..cache import cache
 
 UA_PATTERN_CACHE_KEY = "sec_ua_patterns"
 MAX_REGEX_UA_LENGTH = 512
@@ -58,6 +61,9 @@ class BlockedUserAgent(models.Model):
         ('scraper', 'Scraper'),
         ('spam', 'Spam Bot'),
         ('attack', 'Attack Tool'),
+        ('ai_training', 'AI Training Crawler'),
+        ('ai_search', 'AI Search Crawler'),
+        ('ai_assistant', 'AI Assistant / Agent'),
         ('custom', 'Custom'),
     ]
 
@@ -90,10 +96,6 @@ class BlockedUserAgent(models.Model):
 
     def save(self, *args, **kwargs):
         super().save(*args, **kwargs)
-        cache.delete(UA_PATTERN_CACHE_KEY)
-
-    def delete(self, *args, **kwargs):
-        super().delete(*args, **kwargs)
         cache.delete(UA_PATTERN_CACHE_KEY)
 
     def __str__(self):
@@ -137,3 +139,8 @@ class BlockedUserAgent(models.Model):
             if pattern.matches(user_agent, ua_lower):
                 return True, pattern
         return False, None
+
+
+@receiver(post_delete, sender=BlockedUserAgent)
+def _forget_blocked_user_agent(sender, instance, **kwargs):
+    cache.delete(UA_PATTERN_CACHE_KEY)

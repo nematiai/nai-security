@@ -1,29 +1,23 @@
-import ipaddress
 import logging
 from datetime import timedelta
 
-from django.core.cache import cache
-from django.db.models import Count, Q
+from django.db.models import Count
 from django.utils import timezone
 
+from ..alerts import send_alert
+from ..cache import cache
 from ..models import (
     BlockedCountry,
     BlockedIP,
+    BlockedNetwork,
     SecurityLog,
     SecuritySettings,
     WhitelistedIP,
 )
+from ..networks import bump_index, crawler_for_ip
+from .block_policy import _block_target, _duration_hours, _never_block, _offences, _offenses
 
 logger = logging.getLogger(__name__)
-
-
-def _never_block(ip_address: str) -> bool:
-    # A misconfigured proxy resolves every client to loopback; blocking it blocks everyone.
-    try:
-        address = ipaddress.ip_address(ip_address)
-    except ValueError:
-        return True
-    return address.is_loopback or address.is_unspecified
 
 
 class AutoBlocker:
@@ -31,30 +25,39 @@ class AutoBlocker:
 
     @classmethod
     def block_ip(cls, ip_address: str, reason: str, event_count: int = 1) -> bool:
-        """Block ip_address for auto_block_ip_duration_hours. False when it is loopback,
-        whitelisted or already under an unexpired block."""
-        if _never_block(ip_address) or WhitelistedIP.is_whitelisted(ip_address):
+        """Block ip_address (its IPv6 prefix, see ip_group) for auto_block_ip_duration_hours,
+        escalated for repeat offenders. False when it is loopback, whitelisted, a verified
+        crawler or already under an unexpired block."""
+        if _never_block(ip_address) or WhitelistedIP.is_whitelisted(ip_address) or crawler_for_ip(ip_address):
             return False
+        target = _block_target(ip_address)
+        model, lookup = (BlockedNetwork, {'cidr': target}) if '/' in target else (BlockedIP, {'ip_address': target})
         now = timezone.now()
-        live = Q(expires_at__isnull=True) | Q(expires_at__gt=now)
-        if BlockedIP.objects.filter(live, ip_address=ip_address, is_active=True).exists():
+        row = model.objects.filter(**lookup).first()
+        if row and row.is_active and not row.is_expired():
             return False
-        hours = SecuritySettings.get_settings().auto_block_ip_duration_hours
-        # ip_address is unique: an expired or deactivated row is revived, not re-created.
-        BlockedIP.objects.update_or_create(
-            ip_address=ip_address,
-            defaults={
-                'reason': reason,
-                'is_active': True,
-                'is_auto_blocked': True,
-                'block_count': event_count,
-                'expires_at': now + timedelta(hours=hours) if hours > 0 else None,
-            },
-        )
+        settings = SecuritySettings.get_settings()
+        offenses = _offenses(row, settings, now)
+        hours = _duration_hours(settings, offenses)
+        defaults = {
+            'reason': reason,
+            'is_active': True,
+            'is_auto_blocked': True,
+            'block_count': event_count,
+            'offense_count': offenses,
+            'expires_at': now + timedelta(hours=hours) if hours > 0 else None,
+        }
+        if model is BlockedNetwork:
+            defaults['source'] = 'auto'
+        # unique key: an expired or deactivated row is revived, not re-created.
+        model.objects.update_or_create(**lookup, defaults=defaults)
+        details = reason if target == ip_address else f"{reason} [{target}]"
         SecurityLog.log_event(
-            ip_address=ip_address, action='AUTO_BLOCK_IP', path='system', details=reason, severity='high'
+            ip_address=ip_address, action='AUTO_BLOCK_IP', path='system', details=details, severity='high'
         )
-        logger.warning("AUTO_BLOCK_IP: %s - %s", ip_address, reason)
+        logger.warning("AUTO_BLOCK_IP: %s - %s", target, reason)
+        span = f"{hours}h" if hours else "permanently"
+        send_alert(f"Auto-blocked {target}", f"{reason}. Blocked {span}, offence #{offenses}.")
         return True
 
     @classmethod
@@ -64,7 +67,7 @@ class AutoBlocker:
         if not settings.auto_block_ip_threshold:
             return False
         window_start = timezone.now() - timedelta(hours=settings.auto_block_ip_window_hours)
-        event_count = SecurityLog.objects.filter(ip_address=ip_address, created_at__gte=window_start).count()
+        event_count = _offences().filter(ip_address=ip_address, created_at__gte=window_start).count()
         if event_count < settings.auto_block_ip_threshold:
             return False
         reason = f"Auto-blocked: {event_count} security events in {settings.auto_block_ip_window_hours}h"
@@ -85,7 +88,7 @@ class AutoBlocker:
             return False
 
         window_start = timezone.now() - timedelta(hours=settings.auto_block_country_window_hours)
-        event_count = SecurityLog.objects.filter(country_code=country_code, created_at__gte=window_start).count()
+        event_count = _offences().filter(country_code=country_code, created_at__gte=window_start).count()
 
         if event_count >= settings.auto_block_country_threshold:
             if settings.auto_block_country_enabled:
@@ -111,6 +114,7 @@ class AutoBlocker:
                 )
 
                 logger.warning(f"AUTO_BLOCK_COUNTRY: {country_code} after {event_count} attacks")
+                send_alert(f"Auto-blocked country {country_code}", f"{event_count} attacks in the window.")
             else:
                 # Just update attack count for review
                 country, created = BlockedCountry.objects.get_or_create(
@@ -140,7 +144,8 @@ class AutoBlocker:
 
         # Get IPs with high event counts
         ip_counts = (
-            SecurityLog.objects.filter(created_at__gte=window_start)
+            _offences()
+            .filter(created_at__gte=window_start)
             .values('ip_address')
             .annotate(count=Count('id'))
             .filter(count__gte=settings.auto_block_ip_threshold)
@@ -153,7 +158,8 @@ class AutoBlocker:
 
         # Get countries with high event counts
         country_counts = (
-            SecurityLog.objects.filter(created_at__gte=window_start)
+            _offences()
+            .filter(created_at__gte=window_start)
             .exclude(country_code='')
             .values('country_code')
             .annotate(count=Count('id'))
@@ -184,4 +190,7 @@ class AutoBlocker:
             cache.delete_many([f"sec_blocked_ip:{ip}" for ip in ips])
             logger.info(f"Cleaned up {count} expired IP blocks")
 
-        return count
+        networks = BlockedNetwork.objects.filter(expires_at__lt=timezone.now(), is_active=True).update(is_active=False)
+        if networks:
+            bump_index('blocked')
+        return count + networks

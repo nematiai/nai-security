@@ -2,16 +2,24 @@
 
 ## download_geoip
 
-Downloads / refreshes the GeoIP country database used by country blocking.
+Downloads / refreshes the GeoIP country database used by country blocking, or the ASN database used by the
+hosting-network rules.
 
 ```bash
-python manage.py download_geoip
+python manage.py download_geoip                  # Country
+python manage.py download_geoip --edition ASN    # needs MaxMind credentials
 ```
+
+**With `NAI_SECURITY_MAXMIND_ACCOUNT_ID` and `NAI_SECURITY_MAXMIND_LICENSE_KEY` set** it downloads from MaxMind
+and installs only when the archive matches MaxMind's published SHA-256. MaxMind's licence asks you to refresh
+at least monthly. Without credentials it falls back to the mirror described below and warns that the path is
+deprecated.
 
 It writes to `--output`, else `GEOIP_PATH`, else `<BASE_DIR>/geoip/GeoLite2-Country.mmdb`; a
 directory is resolved to `GeoLite2-Country.mmdb` inside it. The download is staged beside the target
 and moved into place only after the checksum matches and geoip2 can open it, so a failed run never
-replaces a working database.
+replaces a working database. Running web and Celery workers keep the database they opened, or keep lookups off
+if it was missing, so restart them after each install.
 
 | Flag | Setting | Effect |
 | --- | --- | --- |

@@ -1,0 +1,22 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr));gap:1rem;margin-bottom:1.5rem">
+  <div><h3>Events, last 24 h</h3><p style="font-size:2rem">{{ last_24h.total_blocks }}</p></div>
+  <div><h3>New auto-blocks, 24 h</h3><p style="font-size:2rem">{{ last_24h.new_auto_blocks }}</p></div>
+  <div><h3>Suspicious logins, 24 h</h3><p style="font-size:2rem">{{ last_24h.suspicious_logins }}</p></div>
+  <div><h3>Active IP blocks</h3><p style="font-size:2rem">{{ active_ip_blocks }}</p>
+    {% for source, count in active_networks.items %}<div>{{ count }} {{ source }} networks</div>{% endfor %}</div>
+</div>
+<h2>Events per day</h2>
+<table style="width:100%">{% for day in daily %}
+  <tr><td style="width:7rem">{{ day.day|date:"D d M" }}</td>
+  <td><div style="background:#dc3545;height:.8rem;width:{{ day.percent }}%"></div></td><td style="width:4rem">{{ day.count }}</td></tr>
+{% empty %}<tr><td>No events in the last 14 days.</td></tr>{% endfor %}</table>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(18rem,1fr));gap:1.5rem;margin-top:1.5rem">
+  <div><h2>Top IPs, 24 h</h2><table>{% for row in last_24h.top_blocked_ips %}<tr><td>{{ row.ip_address }}</td><td>{{ row.count }}</td></tr>{% endfor %}</table></div>
+  <div><h2>Top countries, 24 h</h2><table>{% for row in last_24h.top_blocked_countries %}<tr><td>{{ row.country_code }}</td><td>{{ row.count }}</td></tr>{% endfor %}</table></div>
+  <div><h2>By action, 24 h</h2><table>{% for action, count in last_24h.blocks_by_action.items %}<tr><td>{{ action }}</td><td>{{ count }}</td></tr>{% endfor %}</table></div>
+</div>
+<h2>Log seal</h2>
+<p>{% if last_seal %}Last seal {{ last_seal.created_at }} covers rows {{ last_seal.first_id }}–{{ last_seal.last_id }}.{% else %}No seal yet: run seal_security_log.{% endif %}</p>
+{% endblock %}
