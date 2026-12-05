@@ -1,6 +1,6 @@
 site_name: NAI Security
 site_url: https://nematiai.github.io/nai-security/
-site_description: Django security package for IP, country, and email blocking, GeoIP, rate-limit logging, and django-axes lockout.
+site_description: "Django security package: IP, network, country, email and user-agent blocking, rate limits, honeypots, login-attack detection and django-axes lockout."
 site_author: NEMATI AI
 repo_url: https://github.com/nematiai/nai-security
 repo_name: nematiai/nai-security
@@ -81,7 +81,7 @@ extra_css:
 
 extra:
   homepage: https://nemati.ai
-  version: "2.3.0"
+  version: "2.4.0"
   generator: false
   social:
     - icon: fontawesome/brands/github

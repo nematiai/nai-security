@@ -122,61 +122,12 @@ def generate_security_report():
     """
     from datetime import timedelta
 
-    from django.db.models import Count
     from django.utils import timezone
 
-    from .models import BlockedIP, LoginHistory, SecurityLog
+    from .dashboard import security_stats
 
     try:
-        yesterday = timezone.now() - timedelta(days=1)
-
-        # Get stats
-        total_blocks = SecurityLog.objects.filter(created_at__gte=yesterday).count()
-
-        blocks_by_action = dict(
-            SecurityLog.objects.filter(created_at__gte=yesterday).values_list('action').annotate(count=Count('id'))
-        )
-
-        top_blocked_ips = list(
-            SecurityLog.objects.filter(created_at__gte=yesterday)
-            .values('ip_address')
-            .annotate(count=Count('id'))
-            .order_by('-count')[:10]
-        )
-
-        top_blocked_countries = list(
-            SecurityLog.objects.filter(created_at__gte=yesterday)
-            .exclude(country_code='')
-            .values('country_code')
-            .annotate(count=Count('id'))
-            .order_by('-count')[:10]
-        )
-
-        new_auto_blocks = BlockedIP.objects.filter(is_auto_blocked=True, created_at__gte=yesterday).count()
-
-        suspicious_logins = LoginHistory.objects.filter(is_suspicious=True, created_at__gte=yesterday).count()
-
-        top_alerts = list(
-            SecurityLog.objects.filter(
-                created_at__gte=yesterday,
-                action__in=('SIGNATURE_MATCH', 'PASSIVE_ALERT'),
-            )
-            .values('action', 'details', 'severity')
-            .annotate(count=Count('id'))
-            .order_by('-count')[:20]
-        )
-
-        report = {
-            'period': 'last_24h',
-            'total_blocks': total_blocks,
-            'blocks_by_action': blocks_by_action,
-            'top_blocked_ips': top_blocked_ips,
-            'top_blocked_countries': top_blocked_countries,
-            'new_auto_blocks': new_auto_blocks,
-            'suspicious_logins': suspicious_logins,
-            'top_alerts': top_alerts,
-        }
-
+        report = {'period': 'last_24h', **security_stats(timezone.now() - timedelta(days=1))}
         logger.info(f"Security report: {report}")
 
         return report
@@ -184,3 +135,6 @@ def generate_security_report():
     except Exception as e:
         logger.exception("Report generation failed")
         return {'error': str(e)}
+
+
+from .tasks_extra import push_edge_blocks, remove_edge_rule, send_security_alert  # noqa: F401

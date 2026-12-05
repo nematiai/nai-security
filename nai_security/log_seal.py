@@ -6,11 +6,11 @@ import json
 import logging
 from datetime import timedelta
 
-from django.core.cache import cache
 from django.db import IntegrityError, transaction
 from django.db.models import Max, Q
 from django.utils import timezone
 
+from .cache import cache
 from .log_signing import get_signer
 from .models import SecurityLog, SecurityLogSeal
 

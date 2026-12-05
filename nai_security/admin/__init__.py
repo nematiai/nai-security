@@ -15,6 +15,7 @@ from .blocklists import (
     BlockedUserAgentAdmin,
 )
 from .logs import LoginHistoryAdmin, SecurityLogAdmin, SecurityLogSealAdmin
+from .networks import BlockedNetworkAdmin
 from .security_settings import SecuritySettingsAdmin
 
 __all__ = [
@@ -27,6 +28,7 @@ __all__ = [
     'BlockedEmailAdmin',
     'BlockedEmailResource',
     'BlockedIPAdmin',
+    'BlockedNetworkAdmin',
     'BlockedUserAgentAdmin',
     'LoginHistoryAdmin',
     'ModelAdmin',

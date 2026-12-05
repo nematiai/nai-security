@@ -1,6 +1,9 @@
-from django.core.cache import cache
 from django.db import models
+from django.db.models.signals import post_delete
+from django.dispatch import receiver
 from django.utils import timezone
+
+from ..cache import cache
 
 
 class BlockedIP(models.Model):
@@ -14,6 +17,8 @@ class BlockedIP(models.Model):
     is_auto_blocked = models.BooleanField(default=False, help_text="Automatically blocked due to suspicious activity")
     block_count = models.PositiveIntegerField(default=0, help_text="Number of times this IP triggered security rules")
     expires_at = models.DateTimeField(null=True, blank=True, db_index=True, help_text="Leave empty for permanent block")
+    offense_count = models.PositiveIntegerField(default=0, help_text="Auto-blocks so far, drives escalation")
+    edge_rule_id = models.CharField(max_length=64, blank=True, help_text="Cloudflare IP Access Rule id")
     country_code = models.CharField(max_length=2, blank=True, help_text="Detected country")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -32,11 +37,6 @@ class BlockedIP(models.Model):
         super().save(*args, **kwargs)
         cache.delete(f"sec_blocked_ip:{self.ip_address}")
 
-    def delete(self, *args, **kwargs):
-        ip = self.ip_address
-        super().delete(*args, **kwargs)
-        cache.delete(f"sec_blocked_ip:{ip}")
-
     def is_expired(self):
         if self.expires_at is None:
             return False
@@ -49,3 +49,12 @@ class BlockedIP(models.Model):
         elif self.is_auto_blocked:
             status = " [AUTO]"
         return f"{self.ip_address}{status}"
+
+
+@receiver(post_delete, sender=BlockedIP)
+def _forget_blocked_ip(sender, instance, **kwargs):
+    """Also runs for queryset and admin bulk deletes, which skip Model.delete()."""
+    from ..edge import forget_rule
+
+    cache.delete(f"sec_blocked_ip:{instance.ip_address}")
+    forget_rule(instance.edge_rule_id)

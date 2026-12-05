@@ -159,9 +159,15 @@ class BadBotSync:
 
 def sync_all() -> dict:
     """Run all sync operations."""
+    from .crawler_feeds import sync_ai_crawlers, sync_crawler_ranges
+    from .feeds import sync_network_feeds
+
     results = {
         'disposable_domains': DisposableDomainSync.sync(),
         'bad_bots': BadBotSync.sync(),
+        'ai_crawlers': sync_ai_crawlers(),
+        'crawler_ranges': sync_crawler_ranges(),
+        **sync_network_feeds(),
     }
     logger.info(f"Security sync completed: {results}")
     return results

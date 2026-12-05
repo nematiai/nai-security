@@ -1,16 +1,21 @@
 import logging
 
-from django.core.cache import cache
 from django.db import DatabaseError
 from django.http import HttpResponse, HttpResponseForbidden
 from django.utils import timezone
 
+from .. import challenge
+from ..cache import cache
+from ..honeypot import check_honeypot
 from ..models import SecurityLog, SecuritySettings
+from ..networks import blocked_network
 from ..paths import DEFAULT_EXEMPT_PATHS as _DEFAULT_EXEMPT_PATHS
 from ..paths import exempt_path_matcher, is_dangerous_path
 from ..services.auto_blocker import AutoBlocker
 from ..signatures import scan_request
 from ..utils import get_client_ip, get_country_from_ip, is_local_request
+from .countries import any_country_blocked, is_country_allowed, is_country_blocked
+from .guards import fake_crawler, hosting_network
 from .lookups import (
     get_user_exemption,
     is_ip_whitelisted,
@@ -75,8 +80,25 @@ class SecurityMiddleware:
         country_code = get_country_from_ip(ip_address)
         request.country_code = country_code
 
-        if settings.ip_blocking_enabled and self._is_ip_blocked(ip_address) and user_exemption != 'ip_block':
-            self._log_block(ip_address, 'IP_BLOCK', request, country_code, user_agent)
+        if settings.ip_blocking_enabled and user_exemption != 'ip_block':
+            verdicts = {self._is_ip_blocked(ip_address), blocked_network(ip_address)}
+            verdict = 'hard' if 'hard' in verdicts else 'auto' if 'auto' in verdicts else None
+            if verdict:
+                challenged = verdict == 'auto' and settings.challenge_auto_blocks and challenge.configured()
+                response = (
+                    challenge.challenge(request, ip_address) if challenged else HttpResponseForbidden("Access denied")
+                )
+                if response is not None:
+                    self._log_block(ip_address, 'IP_BLOCK', request, country_code, user_agent)
+                    return response
+
+        trap = None if user_exemption else check_honeypot(request, settings, ip_address)
+        if trap is not None:
+            return trap
+
+        denied = fake_crawler(settings, ip_address, user_agent) or hosting_network(settings, request, ip_address)
+        if denied:
+            self._log_block(ip_address, denied[0], request, country_code, user_agent, details=denied[1])
             return HttpResponseForbidden("Access denied")
 
         if settings.user_agent_blocking_enabled and is_user_agent_blocked(user_agent):
@@ -109,23 +131,25 @@ class SecurityMiddleware:
             if settings.country_whitelist_mode:
                 # Fail CLOSED: an unresolvable country is not an allowed country.
                 # Failing open let anyone in by making the database unreadable.
-                if not country_code or not self._is_country_allowed(country_code):
+                if not country_code or not is_country_allowed(country_code):
                     self._log_block(ip_address, 'COUNTRY_WHITELIST_BLOCK', request, country_code, user_agent)
                     return HttpResponseForbidden("Access denied from your region")
             elif settings.country_blocking_enabled:
                 # Fail CLOSED once a block exists: an unresolvable country cannot be
                 # checked against it, so deleting the .mmdb used to lift every block.
-                blocked = self._is_country_blocked(country_code) if country_code else self._any_country_blocked()
+                blocked = is_country_blocked(country_code) if country_code else any_country_blocked()
                 if blocked:
                     self._log_block(ip_address, 'COUNTRY_BLOCK', request, country_code, user_agent)
                     return HttpResponseForbidden("Access denied from your region")
 
         return self.get_response(request)
 
-    def _is_ip_blocked(self, ip_address: str) -> bool:
+    def _is_ip_blocked(self, ip_address: str) -> str | bool:
+        """'auto' or 'hard' for an active exact-address block, else False."""
         cache_key = f"sec_blocked_ip:{ip_address}"
         cached = cache.get(cache_key)
-        if cached is not None:
+        # 2.3.0 workers cache True; re-read it so a rolling upgrade never lets a blocked address through.
+        if cached in (False, 'auto', 'hard'):
             return cached
 
         from ..models import BlockedIP
@@ -144,38 +168,10 @@ class SecurityMiddleware:
         ttl = BLOCK_CACHE_TTL
         if blocked.expires_at:
             ttl = min(ttl, int((blocked.expires_at - timezone.now()).total_seconds()))
+        verdict = 'auto' if blocked.is_auto_blocked else 'hard'
         if ttl > 0:
-            cache.set(cache_key, True, ttl)
-        return True
-
-    def _is_country_blocked(self, country_code: str) -> bool:
-        cache_key = f"sec_blocked_country:{country_code}"
-        cached = cache.get(cache_key)
-        if cached is not None:
-            return cached
-
-        from ..models import BlockedCountry
-
-        result = BlockedCountry.objects.filter(code=country_code, is_active=True).exists()
-        cache.set(cache_key, result, 300)
-        return result
-
-    def _any_country_blocked(self) -> bool:
-        cache_key = "sec_blocked_country:__any__"
-        cached = cache.get(cache_key)
-        if cached is not None:
-            return cached
-
-        from ..models import BlockedCountry
-
-        result = BlockedCountry.objects.filter(is_active=True).exists()
-        cache.set(cache_key, result, 300)
-        return result
-
-    def _is_country_allowed(self, country_code: str) -> bool:
-        from ..models import AllowedCountry
-
-        return AllowedCountry.is_country_allowed(country_code)
+            cache.set(cache_key, verdict, ttl)
+        return verdict
 
     def _log_block(self, ip_address, action, request, country_code, user_agent, details=''):
         SecurityLog.log_event(

@@ -3,7 +3,7 @@
 [![PyPI version](https://img.shields.io/pypi/v/nai-security)](https://pypi.org/project/nai-security/)
 [![Django Packages](https://img.shields.io/badge/Django_Packages-nai--security-8c3c26)](https://djangopackages.org/packages/p/nai-security/)
 
-Django security package for IP blocking, country blocking, email blocking, rate limiting, and login tracking.
+Django security package: IP, network, country, email and user-agent blocking, rate limits, honeypots, login-attack detection and django-axes lockout.
 
 **Docs:** https://nematiai.github.io/nai-security/  
 **Wiki:** https://github.com/nematiai/nai-security/wiki  
@@ -22,9 +22,15 @@ Django security package for IP blocking, country blocking, email blocking, rate 
 - **Passive Response Scan** - Opt-in inspection of *our own* responses for internal IPs, database errors, stack traces, key material, secrets in HTML comments and missing security headers
 - **Deploy Checks** - `manage.py check --deploy` flags exposure Django's own checks miss (dangerous routes, default admin prefix, Django-served static, `ALLOWED_HOSTS = ['*']`, open CORS, an unset/bogus proxy count, an unreadable GeoIP database, a `robots.txt` that maps your secrets)
 - **Path Blocking** - Reject scanner probes for dotfiles (`/.git`, `/.env`, `/.ssh`), leak paths (`/server-status`, `/phpinfo`) and leftover files by extension (`.bak`, `.sql`, `.log`, `.php`), keeping `/.well-known/` reachable
-- **Rate Limiting** - Enforces admin-configured `RateLimitRule` path limits
+- **Rate Limiting** - Enforces admin-configured `RateLimitRule` path limits per IP, user or API key, fixed or sliding window, with `Retry-After`
+- **Network Blocks & Feeds** - CIDR blocks, IPv6 `/64` grouping, opt-in Spamhaus DROP and Tor exit lists behind a feed guard
+- **Crawler Checks** - AI crawlers blocked by purpose (training / search / assistant), fake Googlebot/Bingbot/GPTBot/ClaudeBot caught by published IP ranges
+- **Login Attacks** - Credential-stuffing detection, Have I Been Pwned password check, hosting-network flags (GeoLite2-ASN)
+- **Honeypots** - Decoy paths and a hidden form field
+- **Challenge & Edge** - Turnstile challenge for auto-blocked visitors; blocks pushed to Cloudflare
+- **Alerts & Dashboard** - Email / Telegram alerts, admin security dashboard, CSP report endpoint, `security.txt`
 - **Login History** - Track user logins with anomaly detection
-- **Auto-Blocking** - Automatically block IPs/countries based on attack patterns
+- **Auto-Blocking** - Automatically block IPs/countries based on attack patterns, with optional escalating ban length
 - **Security Logs** - Comprehensive logging of all security events
 - **Axes Integration** - Dynamic login attempt limits, cooloff time, and per-attempt expiry via admin panel (requires django-axes >= 8.3)
 - **Whitelisted Users** - Exempt specific users from security checks
@@ -130,7 +136,7 @@ python manage.py download_geoip
 
 **Optional:**
 - `django-axes >= 8.3.1, < 10` — login attempt tracking and lockout; without it axes features are silently disabled
-- `django-import-export >= 4.3.2, < 5` (with `tablib >= 3.10.0`, the stored-XSS fix CVE-2026-9318) — admin import/export for blocked emails/domains; without it those buttons are hidden
+- `django-import-export >= 4.4.6, < 5` (with `tablib >= 3.10.0`; 4.4.6 closes GHSA-8xvj-4m4r-g62h, GHSA-fcgw-hjjv-4rh6 and GHSA-jxgg-j4fr-4v6r) — admin import/export for blocked emails/domains; without it those buttons are hidden
 - `django-unfold >= 0.90, < 1` — admin UI theme; without it falls back to standard Django admin (0.100+ needs Python >= 3.12)
 - `redis >= 7.4.0, < 9` — for Django's Redis cache backend (`pip install nai-security[redis]`, included in `[all]`)
 - `celery >= 5.6.0, < 6` — background tasks (auto-block processing, sync, reports); without it tasks are no-ops (`pip install nai-security[celery]`)
@@ -181,8 +187,10 @@ When a whitelisted request fails authentication, no `AccessAttempt` row is recor
 ## Management Commands
 
 ```bash
-# Download GeoIP database (checksum-verified, exits non-zero on failure)
+# Download GeoIP database (checksum-verified, exits non-zero on failure).
+# With NAI_SECURITY_MAXMIND_ACCOUNT_ID + _LICENSE_KEY it fetches from MaxMind.
 python manage.py download_geoip
+python manage.py download_geoip --edition ASN
 python manage.py download_geoip --release 2026.10.01 --sha256 <digest>
 
 # Sync disposable email domains and bad bot lists
@@ -209,7 +217,7 @@ CELERY_BEAT_SCHEDULE = {
         'task': 'security.cleanup_security_logs',
         'schedule': crontab(minute=30, hour=3),
     },
-    'security-sync-lists': {
+    'security-sync-lists': {  # daily (drop day_of_week) when a feed is on
         'task': 'security.sync_security_lists',
         'schedule': crontab(minute=0, hour=0, day_of_week=0),
     },
@@ -225,6 +233,8 @@ CELERY_BEAT_SCHEDULE = {
 | Model | Description |
 |-------|-------------|
 | `BlockedIP` | Blocked IP addresses |
+| `BlockedNetwork` | Blocked CIDR ranges (manual, IPv6 auto-blocks, Spamhaus, Tor) |
+| `CrawlerRange` | Published IP ranges of verified crawlers |
 | `BlockedCountry` | Blocked countries |
 | `AllowedCountry` | Allowed countries (whitelist mode) — an empty list denies every country |
 | `BlockedEmail` | Blocked email addresses (helpers for signup/login in **your** app — not request middleware) |
@@ -235,6 +245,7 @@ CELERY_BEAT_SCHEDULE = {
 | `RateLimitRule` | Path-prefix rate limits, enforced by `RateLimitLoggingMiddleware` (429). Per-view limits stay with django-ratelimit |
 | `LoginHistory` | User login tracking |
 | `SecurityLog` | Security event logs |
+| `SecurityLogSeal` | Signed checkpoints of the security log |
 | `SecuritySettings` | Global settings (singleton) |
 
 ## User Exemptions (WhitelistedUser)

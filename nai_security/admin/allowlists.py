@@ -56,8 +56,8 @@ class AllowedCountryAdmin(ModelAdmin):
 
 @admin.register(RateLimitRule)
 class RateLimitRuleAdmin(ModelAdmin):
-    list_display = ["name", "path_pattern", "method", "rate", "is_active", "block_count"]
-    list_filter = ["is_active", "method", "rate"]
+    list_display = ["name", "path_pattern", "method", "rate", "key_by", "sliding_window", "is_active", "block_count"]
+    list_filter = ["is_active", "method", "rate", "key_by"]
     search_fields = ["name", "path_pattern"]
     list_editable = ["is_active", "rate"]
     ordering = ["path_pattern"]

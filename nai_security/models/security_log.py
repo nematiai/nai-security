@@ -19,6 +19,14 @@ class SecurityLog(models.Model):
         ('AUTO_BLOCK_COUNTRY', 'Country Auto-Blocked'),
         ('SIGNATURE_MATCH', 'Injection Signature Matched'),
         ('PASSIVE_ALERT', 'Leak Found in Our Response'),
+        ('CREDENTIAL_STUFFING', 'One Account Attacked From Many IPs'),
+        ('PWNED_PASSWORD', 'Login With a Breached Password'),
+        ('HONEYPOT', 'Honeypot Triggered'),
+        ('HONEYPOT_CROSS_SITE', 'Honeypot Hit From Another Site'),
+        ('FAKE_CRAWLER', 'Crawler Claim From an Unlisted IP'),
+        ('HOSTING_BLOCK', 'Blocked - Hosting Network'),
+        ('CSP_VIOLATION', 'Content-Security-Policy Report'),
+        ('CHALLENGE_PASSED', 'Turnstile Challenge Passed'),
     ]
 
     SEVERITY_CHOICES = [
@@ -71,6 +79,14 @@ class SecurityLog(models.Model):
             'AUTO_BLOCK_COUNTRY': 'critical',
             'SIGNATURE_MATCH': 'high',
             'PASSIVE_ALERT': 'medium',
+            'CREDENTIAL_STUFFING': 'critical',
+            'PWNED_PASSWORD': 'high',
+            'HONEYPOT': 'high',
+            'HONEYPOT_CROSS_SITE': 'low',
+            'FAKE_CRAWLER': 'medium',
+            'HOSTING_BLOCK': 'low',
+            'CSP_VIOLATION': 'low',
+            'CHALLENGE_PASSED': 'low',
         }
 
         return cls.objects.create(

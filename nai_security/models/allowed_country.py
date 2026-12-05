@@ -1,5 +1,8 @@
-from django.core.cache import cache
 from django.db import models
+from django.db.models.signals import post_delete
+from django.dispatch import receiver
+
+from ..cache import cache
 
 ALLOWED_COUNTRY_CACHE_KEY = "sec_allowed_countries"
 
@@ -60,10 +63,6 @@ class AllowedCountry(models.Model):
         super().save(*args, **kwargs)
         cache.delete(ALLOWED_COUNTRY_CACHE_KEY)
 
-    def delete(self, *args, **kwargs):
-        super().delete(*args, **kwargs)
-        cache.delete(ALLOWED_COUNTRY_CACHE_KEY)
-
     def __str__(self):
         return f"{self.name} ({self.code})"
 
@@ -97,3 +96,8 @@ class AllowedCountry(models.Model):
         if not codes:
             return False
         return country_code in codes
+
+
+@receiver(post_delete, sender=AllowedCountry)
+def _forget_allowed_country(sender, instance, **kwargs):
+    cache.delete(ALLOWED_COUNTRY_CACHE_KEY)

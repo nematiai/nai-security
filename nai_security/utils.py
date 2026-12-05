@@ -3,8 +3,8 @@ import logging
 import os
 
 from django.conf import settings
-from django.core.cache import cache
 
+from .cache import cache
 from .proxy import is_approved_proxy
 from .user_agent import parse_user_agent  # noqa: F401
 

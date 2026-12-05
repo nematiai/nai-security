@@ -1,10 +1,11 @@
 import logging
 
 from django.conf import settings as django_settings
-from django.core.cache import cache
 from django.core.exceptions import ImproperlyConfigured
 from django.db.models import F
 from django.utils import timezone
+
+from ..cache import cache, hit
 
 logger = logging.getLogger(__name__)
 
@@ -115,12 +116,7 @@ def is_user_agent_blocked(user_agent: str) -> bool:
 
 def increment_block_count(model, pk, cache_key, flush_threshold=100):
     """Batch a row's block_count in cache, flush to DB every flush_threshold hits."""
-    try:
-        count = cache.incr(cache_key)
-    except ValueError:
-        cache.set(cache_key, 1, 3600)
-        return
-
+    count = hit(cache_key, 3600)
     if count >= flush_threshold:
         model.objects.filter(pk=pk).update(block_count=F('block_count') + count)
         cache.delete(cache_key)

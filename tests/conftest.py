@@ -19,3 +19,13 @@ def clear_cache():
     cache.clear()
     yield
     cache.clear()
+
+
+@pytest.fixture(autouse=True)
+def clear_network_indexes():
+    """The CIDR indexes are memoised per process; a test must not see another test's rows."""
+    from nai_security import networks
+
+    networks._memo.clear()
+    yield
+    networks._memo.clear()

@@ -11,6 +11,18 @@
 | `NAI_SECURITY_PASSIVE_MAX_BYTES` | Optional | Bytes of each response body `PassiveScanMiddleware` reads. Default `65536` |
 | `NAI_SECURITY_GEOIP_RELEASE` | Optional | Release tag `download_geoip` fetches. Default is the tag pinned in the command |
 | `NAI_SECURITY_GEOIP_SHA256` | Optional | Expected SHA-256 of that release's `.mmdb`. Required for any non-default release |
+| `NAI_SECURITY_MAXMIND_ACCOUNT_ID`, `NAI_SECURITY_MAXMIND_LICENSE_KEY` | Recommended | Free GeoLite account. `download_geoip` then fetches from MaxMind and checks its published SHA-256; required for `--edition ASN` |
+| `NAI_SECURITY_GEOIP_ASN_PATH` | Optional | GeoLite2-ASN `.mmdb`. Default: `GeoLite2-ASN.mmdb` beside the country database |
+| `NAI_SECURITY_HOSTING_ASNS` | Optional | List of ASNs counted as hosting networks. Default: the major clouds and VPS providers |
+| `NAI_SECURITY_IPV6_PREFIX` | Optional | IPv6 prefix treated as one client by rate limits and auto-blocks. Default `64`; `128` = per address |
+| `NAI_SECURITY_ALERTS_PER_HOUR` | Optional | Alert cap. Default `30` |
+| `NAI_SECURITY_TELEGRAM_BOT_TOKEN`, `NAI_SECURITY_TELEGRAM_CHAT_ID` | Optional | Telegram alerts, with `telegram_notifications` on |
+| `NAI_SECURITY_TURNSTILE_SITE_KEY`, `NAI_SECURITY_TURNSTILE_SECRET_KEY` | Optional | Cloudflare Turnstile keys for `challenge_auto_blocks` |
+| `NAI_SECURITY_CHALLENGE_PASS_MINUTES` | Optional | How long a solved challenge lets the IP through. Default `60` |
+| `NAI_SECURITY_CLOUDFLARE_API_TOKEN` + `NAI_SECURITY_CLOUDFLARE_ZONE_ID` or `_ACCOUNT_ID` | Optional | Token with *Firewall Services: Edit*, for `push_blocks_to_edge` |
+| `NAI_SECURITY_HONEYPOT_FIELD` | Optional | Hidden honeypot field name. Default `nai_hp` |
+| `NAI_SECURITY_CSP_REPORTS_PER_HOUR` | Optional | CSP reports accepted per client an hour. Default `100` |
+| `NAI_SECURITY_SECURITY_TXT` | Optional | RFC 9116 fields for the `security.txt` view, e.g. `{"Contact": "mailto:security@example.com", "Expires": datetime(...)}` |
 
 ### Reverse proxies
 
@@ -150,7 +162,7 @@ strip those at that layer (`server_tokens off;`).
 
 ## Deploy checks
 
-`nai-security` registers eight checks under the `deploy` tag, so they run alongside Django's own
+`nai-security` registers its checks under the `deploy` tag, so they run alongside Django's own
 `security.W0xx` checks:
 
 ```bash
@@ -171,6 +183,12 @@ python manage.py check --deploy
 | `nai_security.W010` | Django 6.0+ sends no Content-Security-Policy: `ContentSecurityPolicyMiddleware` is missing, or `SECURE_CSP` and `SECURE_CSP_REPORT_ONLY` are both empty |
 | `nai_security.W011` | JWTs are signed with RSA, ECDSA or EdDSA (`RS*`, `PS*`, `ES*`, `EdDSA`) in `SIMPLE_JWT['ALGORITHM']`, `NINJA_JWT['ALGORITHM']`, or allauth's `HEADLESS_JWT_ALGORITHM` when `HEADLESS_TOKEN_STRATEGY` is its JWT strategy |
 | `nai_security.I011` | *(Info)* allauth's OIDC provider (`allauth.idp.oidc`) or django-oauth-toolkit (`OAUTH2_PROVIDER['OIDC_RSA_PRIVATE_KEY']`) signs ID tokens with RS256, which neither can change |
+| `nai_security.W012` | `SECURE_CSP` `script-src` (else `default-src`) allows `'unsafe-inline'` without a nonce or hash, `'unsafe-eval'`, `*`, `http:`, `https:` or `data:` |
+| `nai_security.W013` | `NAI_SECURITY_SECURITY_TXT` lacks `Contact` or `Expires`, or `Expires` is not a date, is past, or is more than a year ahead (RFC 9116) |
+| `nai_security.W014` | Celery accepts `pickle` (`CELERY_ACCEPT_CONTENT`): a message from anyone who reaches the broker runs code |
+| `nai_security.W015` | Django 6.1+ with `SIGNED_COOKIE_LEGACY_SALT_FALLBACK` still on |
+| `nai_security.W016` | No MFA app (`allauth.mfa`, `django_otp`) is installed, or active staff accounts have no second factor |
+| `nai_security.W017` | No `500.html` template and no `handler500`, so errors show Django's bare page |
 
 `W005` and `W006` do inspect settings, but ones Django's own checks miss: `security.W020` fires only
 when `ALLOWED_HOSTS` is **empty**, so `['*']` — the configuration that actually enables host-header
@@ -285,6 +303,75 @@ What it does not cover:
 - **Size.** Seals are never deleted. An ML-DSA seal is about 4.6 KB, so every 15 minutes is about 160 MB a year.
   HMAC seals are a fraction of that.
 - **Rotating a key** leaves older seals unverifiable with the new one. Run `verify_security_log` before rotating.
+
+## Network blocks and feeds
+
+`BlockedNetwork` holds CIDR blocks (`/8` and wider for IPv4, `/16` for IPv6 are refused). Sources: `manual`,
+`auto` (IPv6 auto-blocks), `spamhaus` and `tor`. Turning a feed off stops its rows blocking at once and the next
+sync deletes them. A feed is refused whole when it holds a private or over-broad range or fewer entries than
+expected; entries covering a whitelisted IP or approved proxy are dropped. Each feed is fetched at most once an
+hour. Spamhaus DROP data is © The Spamhaus Project, free for this use.
+
+## Crawlers
+
+`sync_ai_crawlers` imports the ai-robots-txt list (MIT) and sorts it by purpose: `block_ai_training` (default
+on), `block_ai_search`, `block_ai_assistants` decide which of those rows are active. Names `sync_bad_bots` added
+(GPTBot, ClaudeBot, ChatGPT-User, …) move under these toggles too. Rows you created are never changed.
+`verify_crawlers` downloads the published IP ranges of Googlebot, Bingbot, Applebot, OpenAI and
+Anthropic crawlers; a request claiming one of them from outside its ranges gets 403 (`FAKE_CRAWLER`), and a
+verified crawler is never auto-blocked.
+
+## Login attacks
+
+- `credential_stuffing_ips`: failed logins for one username from this many client groups within
+  `credential_stuffing_window_minutes` log `CREDENTIAL_STUFFING` and send one alert.
+- `check_pwned_passwords`: add `nai_security.pwned.PwnedPasswordBackend` **first** in
+  `AUTHENTICATION_BACKENDS`; after a successful login the password's SHA-1 prefix goes to Have I Been Pwned
+  (k-anonymity, padded), a hit logs `PWNED_PASSWORD` and sets `request.session["nai_security_pwned_password"]`
+  for your app to prompt a change. `nai_security.pwned.PwnedPasswordValidator` in `AUTH_PASSWORD_VALIDATORS`
+  refuses a breached password at signup and change. The API being down never blocks a login.
+- `flag_hosting_logins` marks logins from hosting networks suspicious; `hosting_blocked_paths` (one prefix a
+  line) refuses hosting traffic on those paths. Both need the ASN database.
+
+## Honeypots
+
+`honeypot_paths` (one prefix a line, e.g. `/wp-admin/`) answers GET with a fake login page and POST with 403,
+logs `HONEYPOT` and, with `honeypot_auto_block`, blocks the IP. With `honeypot_field_enabled`, a form POST that
+fills the hidden field is refused; render it with `{% load nai_security %}{% nai_honeypot_field %}`. Do not list
+paths real users or your own monitoring visit. A trap another site's page made the browser hit (`Sec-Fetch-Site: cross-site` or
+`same-site`, e.g. an `<img src="/wp-admin/">`) is logged as `HONEYPOT_CROSS_SITE` and answered but never blocks, so it cannot get your
+visitors blocked.
+
+## Challenge and edge
+
+`challenge_auto_blocks` shows auto-blocked visitors a Cloudflare Turnstile page instead of a 403; solving it
+sets a signed cookie bound to the client's IP group. Manual and feed blocks are never challengeable. With a
+`SECURE_CSP`, add `https://challenges.cloudflare.com` to `script-src` and `frame-src`, or the widget cannot load.
+`push_blocks_to_edge` mirrors IP blocks and manual/auto network blocks to Cloudflare IP Access Rules (prefixes
+Cloudflare accepts: `/16`, `/24`, `/32` IPv4; `/32`, `/48`, `/64`, `/128` IPv6), and removes the rule when the
+block expires or is deleted.
+
+## CSP reports and security.txt
+
+```python
+from nai_security.views import security_txt
+
+urlpatterns = [
+    path("security/", include("nai_security.urls")),  # POST /security/csp-report/
+    path(".well-known/security.txt", security_txt),
+]
+```
+
+Point `report-uri` (and a `report-to` endpoint) at `/security/csp-report/`. Reports over 64 KB or past the
+hourly cap are refused; each violation is logged as `CSP_VIOLATION`. Any page can send reports in a visitor's
+name, so `CSP_VIOLATION`, `CHALLENGE_PASSED`, `PWNED_PASSWORD` and `HONEYPOT_CROSS_SITE` never count toward an
+auto-block.
+
+## Admin dashboard
+
+`/admin/nai_security/securitylog/dashboard/` shows the last 24 hours, 14 days of events, active blocks and the
+last log seal. With Unfold, set `UNFOLD = {"DASHBOARD_CALLBACK": "nai_security.dashboard.dashboard_callback"}`
+to get the same numbers under `nai_security` in the index context.
 
 ## Country modes
 

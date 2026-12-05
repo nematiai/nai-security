@@ -4,6 +4,7 @@ from django.utils.safestring import mark_safe
 
 from ..models import LoginHistory, SecurityLog, SecurityLogSeal
 from .base import ModelAdmin
+from .networks import DashboardMixin
 
 
 @admin.register(LoginHistory)
@@ -44,7 +45,7 @@ class LoginHistoryAdmin(ModelAdmin):
 
 
 @admin.register(SecurityLog)
-class SecurityLogAdmin(ModelAdmin):
+class SecurityLogAdmin(DashboardMixin, ModelAdmin):
     list_display = ["created_at", "action_badge", "severity_badge", "ip_address", "country_code", "path_short"]
     list_filter = ["action", "severity", "country_code", "created_at"]
     search_fields = ["ip_address", "path", "details", "user_email"]
@@ -77,6 +78,10 @@ class SecurityLogAdmin(ModelAdmin):
         "AUTO_BLOCK_COUNTRY": "#dc3545",
         "SIGNATURE_MATCH": "#d63384",
         "PASSIVE_ALERT": "#20c997",
+        "CREDENTIAL_STUFFING": "#dc3545",
+        "PWNED_PASSWORD": "#fd7e14",
+        "HONEYPOT": "#dc3545",
+        "FAKE_CRAWLER": "#e83e8c",
     }
 
     SEVERITY_COLORS = {
