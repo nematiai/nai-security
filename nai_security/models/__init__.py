@@ -7,6 +7,7 @@ from .blocked_user_agent import BlockedUserAgent
 from .login_history import LoginHistory
 from .rate_limit_rule import RateLimitRule
 from .security_log import SecurityLog
+from .security_log_seal import SecurityLogSeal
 from .security_settings import SecuritySettings
 from .whitelisted_ip import WhitelistedIP
 from .whitelisted_user import WhitelistedUser
@@ -21,6 +22,7 @@ __all__ = [
     'LoginHistory',
     'RateLimitRule',
     'SecurityLog',
+    'SecurityLogSeal',
     'SecuritySettings',
     'WhitelistedIP',
     'WhitelistedUser',

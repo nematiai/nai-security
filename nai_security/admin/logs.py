@@ -2,7 +2,7 @@ from django.contrib import admin
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
 
-from ..models import LoginHistory, SecurityLog
+from ..models import LoginHistory, SecurityLog, SecurityLogSeal
 from .base import ModelAdmin
 
 
@@ -99,6 +99,23 @@ class SecurityLogAdmin(ModelAdmin):
     @admin.display(description="Path")
     def path_short(self, obj):
         return obj.path[:40] + "..." if len(obj.path) > 40 else obj.path
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(SecurityLogSeal)
+class SecurityLogSealAdmin(ModelAdmin):
+    list_display = ["created_at", "first_id", "last_id", "row_count", "algorithm"]
+    list_filter = ["algorithm", "created_at"]
+    readonly_fields = ["first_id", "last_id", "row_count", "previous_digest", "digest", "algorithm", "signature"]
+    ordering = ["-first_id"]
 
     def has_add_permission(self, request):
         return False

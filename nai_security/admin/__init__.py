@@ -14,7 +14,7 @@ from .blocklists import (
     BlockedIPAdmin,
     BlockedUserAgentAdmin,
 )
-from .logs import LoginHistoryAdmin, SecurityLogAdmin
+from .logs import LoginHistoryAdmin, SecurityLogAdmin, SecurityLogSealAdmin
 from .security_settings import SecuritySettingsAdmin
 
 __all__ = [
@@ -32,6 +32,7 @@ __all__ = [
     'ModelAdmin',
     'RateLimitRuleAdmin',
     'SecurityLogAdmin',
+    'SecurityLogSealAdmin',
     'SecuritySettingsAdmin',
     'WhitelistedIPAdmin',
     'WhitelistedUserAdmin',

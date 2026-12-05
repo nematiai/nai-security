@@ -110,6 +110,12 @@ class TestPyprojectDependencyPins:
         assert Version("5.5.3") not in celery.specifier
         assert Version("6.0") not in celery.specifier
 
+    def test_pq_extra_floor_is_the_first_release_with_ml_dsa_in_its_wheels(self):
+        pq = Requirement(_load_project()["optional-dependencies"]["pq"][0])
+        assert pq.name == "cryptography"
+        assert not pq.specifier.contains("47.0.0")
+        assert pq.specifier.contains("48.0.0")
+
     def test_no_extra_for_a_package_the_code_never_imports(self):
         extras = _load_project()["optional-dependencies"]
         assert "ratelimit" not in extras

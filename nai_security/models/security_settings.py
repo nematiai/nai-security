@@ -1,7 +1,11 @@
+import logging
+
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
+
+logger = logging.getLogger(__name__)
 
 
 class SecuritySettings(models.Model):
@@ -150,14 +154,23 @@ class SecuritySettings(models.Model):
         Read-only: this runs on every request, and a get_or_create here made the
         hot path a WRITE — fatal on a read replica and pointless work on a cache
         miss. An absent row yields the same defaults a freshly created one would;
-        the admin creates it on first save.
+        the admin creates it on first save. A cache outage falls through to the
+        database: raising here crashed every request and `check --deploy`
+        wherever the cache host was unreachable.
         """
-        cached = cache.get('security_settings')
+        try:
+            cached = cache.get('security_settings')
+        except Exception:
+            logger.warning("security_settings cache read failed; reading the database", exc_info=True)
+            cached = None
         if cached:
             return cached
 
         settings = cls.objects.filter(pk=1).first() or cls(pk=1)
-        cache.set('security_settings', settings, 300)  # Cache 5 minutes
+        try:
+            cache.set('security_settings', settings, 300)  # Cache 5 minutes
+        except Exception:
+            logger.warning("security_settings cache write failed", exc_info=True)
         return settings
 
     @classmethod

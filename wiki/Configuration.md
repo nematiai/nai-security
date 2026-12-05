@@ -169,6 +169,8 @@ python manage.py check --deploy
 | `nai_security.W008` | Country rules are enabled but the GeoIP database is missing or unreadable |
 | `nai_security.W009` | `robots.txt` has a `Disallow:` entry naming the admin or a path the perimeter blocks |
 | `nai_security.W010` | Django 6.0+ sends no Content-Security-Policy: `ContentSecurityPolicyMiddleware` is missing, or `SECURE_CSP` and `SECURE_CSP_REPORT_ONLY` are both empty |
+| `nai_security.W011` | JWTs are signed with RSA, ECDSA or EdDSA (`RS*`, `PS*`, `ES*`, `EdDSA`) in `SIMPLE_JWT['ALGORITHM']`, `NINJA_JWT['ALGORITHM']`, or allauth's `HEADLESS_JWT_ALGORITHM` when `HEADLESS_TOKEN_STRATEGY` is its JWT strategy |
+| `nai_security.I011` | *(Info)* allauth's OIDC provider (`allauth.idp.oidc`) or django-oauth-toolkit (`OAUTH2_PROVIDER['OIDC_RSA_PRIVATE_KEY']`) signs ID tokens with RS256, which neither can change |
 
 `W005` and `W006` do inspect settings, but ones Django's own checks miss: `security.W020` fires only
 when `ALLOWED_HOSTS` is **empty**, so `['*']` — the configuration that actually enables host-header
@@ -180,6 +182,12 @@ prefix. An unloadable `ROOT_URLCONF` makes them return nothing rather than crash
 `W010` is silent on Django 5.2, which has no built-in CSP, and when django-csp's
 `csp.middleware.CSPMiddleware` is installed. A policy set by nginx or a CDN is invisible to it — silence it
 with `SILENCED_SYSTEM_CHECKS = ["nai_security.W010"]`.
+
+`W011` and `I011` follow NIST IR 8547 (final, October 2026): RSA, ECDSA and EdDSA signatures are deprecated
+after 2030 and disallowed after 2035, because a large quantum computer forges them. HMAC (`HS256`, `HS512`)
+is not affected. If only your own services verify the tokens, switch to `HS256` or `HS512`. If a third party
+verifies them, there is nothing to switch to yet: PyJWT has no ML-DSA (RFC 9964). Silence `W011` until it
+does. `I011` is an Info, so `check --deploy --fail-level WARNING` passes with it.
 
 `W007` and `W008` read runtime state rather than settings alone. `W008` also reads
 `SecuritySettings`, and stays silent if the database is unreachable — it reports a misconfigured
@@ -229,6 +237,54 @@ the perimeter refuses to pay by default.
 Findings are recorded as one `PASSIVE_ALERT` row per response. It never blocks, never edits a
 response, and skips streaming and file responses. A failure inside the scan is logged and swallowed —
 a reporting layer must not be why a page 500s.
+
+## Sealed security log
+
+Makes `SecurityLog` tamper-evident. Rows are written exactly as before. The `security.seal_security_log`
+task (or `manage.py seal_security_log`) then chains every row into a SHA-256 hash in id order, starting at
+row 1, and signs each batch as a `SecurityLogSeal`. `manage.py verify_security_log` recomputes the chain. It
+reports each seal whose rows were edited, deleted or inserted, whose signature or date does not match, or whose
+predecessor is gone, including the first one.
+
+| Setting | Signs with | Needs |
+| --- | --- | --- |
+| `NAI_SECURITY_LOG_MLDSA_SEED` | ML-DSA-65 (FIPS 204, post-quantum); anyone with the public key can verify | `pip install "nai-security[pq]"` (cryptography 48+ with OpenSSL 3.5+, which the PyPI wheels bundle) |
+| `NAI_SECURITY_LOG_SIGNING_KEY` | HMAC-SHA256; only holders of the key can verify | nothing extra; at least 32 characters |
+
+```bash
+python -c "import secrets; print(secrets.token_hex(32))"        # NAI_SECURITY_LOG_MLDSA_SEED
+python -c "import secrets; print(secrets.token_urlsafe(48))"    # NAI_SECURITY_LOG_SIGNING_KEY
+python manage.py seal_security_log --public-key                # publish this for auditors
+```
+
+Set one of them in `.env`, never in code. With both set, new seals use ML-DSA and both verify, so you can
+move from HMAC to ML-DSA without losing the old seals. `verify_security_log --public-key <hex>` uses that key
+alone and rejects HMAC seals: a key that sits on the app host can forge those.
+
+**Pin the head.** Each seal logs `SECURITY_LOG_SEALED rows <a>-<b> digest <d>` at INFO. Ship that line to a
+log store the app host cannot rewrite, and verify with the latest digest from it:
+
+```bash
+python manage.py verify_security_log --expect-head <digest> --retention-days 90
+```
+
+Someone who deletes the newest seals and rewrites their rows is caught twice. The sealer remembers the head in
+the Django cache and refuses to seal behind it (use Redis, not the database cache backend). `--expect-head`
+catches it even when the cache was flushed.
+
+**Retention.** `cleanup_security_logs` deletes rows only in whole seals made before the cutoff, and never deletes
+a seal. `--retention-days` is the auditor's own window: a seal older than it may have no rows left, while a seal
+inside it with missing rows is reported. It is a command-line value, not `log_retention_days`, because anyone who
+can write the database can lower that one.
+
+What it does not cover:
+
+- **Whoever holds the key can re-seal everything.** Only the shipped digest lines catch that.
+- **Rows newer than 60 seconds wait for the next run**, so a request still inside a transaction is not sealed
+  half-written. Rows not sealed yet are not protected.
+- **Size.** Seals are never deleted. An ML-DSA seal is about 4.6 KB, so every 15 minutes is about 160 MB a year.
+  HMAC seals are a fraction of that.
+- **Rotating a key** leaves older seals unverifiable with the new one. Run `verify_security_log` before rotating.
 
 ## Country modes
 

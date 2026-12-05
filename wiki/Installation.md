@@ -20,9 +20,10 @@ pip install "nai-security[import-export]"
 pip install "nai-security[unfold]"
 pip install "nai-security[celery]"
 pip install "nai-security[redis]"
+pip install "nai-security[pq]"
 ```
 
-`[all]` is axes + import-export + unfold + redis. Celery is separate.
+`[all]` is axes + import-export + unfold + redis. Celery and `pq` (ML-DSA log seals, `cryptography>=48`) are separate.
 
 For local tests and audit tools ([uv](https://docs.astral.sh/uv/), pinned by `uv.lock`):
 

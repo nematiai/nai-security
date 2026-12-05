@@ -7,7 +7,7 @@ from django.contrib.admin.sites import site
 from django.contrib.auth import get_user_model
 from django.test import Client, RequestFactory, TestCase
 
-from nai_security.models import SecurityLog, SecuritySettings, WhitelistedUser
+from nai_security.models import SecurityLog, SecurityLogSeal, SecuritySettings, WhitelistedUser
 
 User = get_user_model()
 
@@ -34,6 +34,7 @@ class AdminAccessTest(TestCase):
             'RateLimitRule',
             'LoginHistory',
             'SecurityLog',
+            'SecurityLogSeal',
             'SecuritySettings',
         ]
         for model_name in expected:
@@ -68,6 +69,13 @@ class AdminAccessTest(TestCase):
         request = RequestFactory().get('/')
         request.user = self.admin
         self.assertNotIn('delete_selected', site._registry[SecurityLog].get_actions(request))
+
+    def test_security_log_seals_cannot_be_added_or_deleted(self):
+        self.assertEqual(self.client.get('/admin/nai_security/securitylogseal/').status_code, 200)
+        self.assertEqual(self.client.get('/admin/nai_security/securitylogseal/add/').status_code, 403)
+        request = RequestFactory().get('/')
+        request.user = self.admin
+        self.assertNotIn('delete_selected', site._registry[SecurityLogSeal].get_actions(request))
 
     def test_login_history_readonly(self):
         response = self.client.get('/admin/nai_security/loginhistory/add/')

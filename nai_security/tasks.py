@@ -60,6 +60,7 @@ def cleanup_security_logs(batch_size=5000):
 
     from django.utils import timezone
 
+    from .log_seal import prunable
     from .models import SecurityLog, SecuritySettings
 
     try:
@@ -68,11 +69,12 @@ def cleanup_security_logs(batch_size=5000):
             return {'deleted': 0, 'retention_days': 0}
 
         cutoff = timezone.now() - timedelta(days=days)
+        expired = SecurityLog.objects.filter(prunable(cutoff), created_at__lt=cutoff)
         deleted = 0
         while True:
             # Bounded batches: at the rates this table is written (millions of rows a
             # day under attack) one unbudgeted DELETE holds locks for the whole scan.
-            ids = list(SecurityLog.objects.filter(created_at__lt=cutoff).values_list('pk', flat=True)[:batch_size])
+            ids = list(expired.values_list('pk', flat=True)[:batch_size])
             if not ids:
                 break
             deleted += SecurityLog.objects.filter(pk__in=ids).delete()[0]
@@ -81,6 +83,18 @@ def cleanup_security_logs(batch_size=5000):
         return {'deleted': deleted, 'retention_days': days}
     except Exception as e:
         logger.exception("Security log cleanup failed")
+        return {'error': str(e)}
+
+
+@shared_task(name='security.seal_security_log')
+def seal_security_log():
+    """Sign new security log rows into the seal chain. Run every 5-15 minutes."""
+    from .log_seal import seal_pending
+
+    try:
+        return {'sealed': seal_pending()}
+    except Exception as e:
+        logger.exception("Security log sealing failed")
         return {'error': str(e)}
 
 
@@ -164,8 +178,6 @@ def generate_security_report():
         }
 
         logger.info(f"Security report: {report}")
-
-        # TODO: Send report via email/Telegram if configured
 
         return report
 
