@@ -1,8 +1,10 @@
 """Deployment checks for the URL surface and the response/host configuration.
 
-The perimeter's own settings (W007, W008) live in checks_perimeter, published files (W009)
-in checks_files, the CSP header (W010) in checks_csp and JWT signing (W011) in checks_jwt;
-all are re-exported here so nai_security.checks stays the single import surface.
+Response headers, Host and CORS (W004-W006) live in checks_headers, the perimeter's own
+settings (W007, W008) in checks_perimeter, published files (W009) in checks_files, the CSP
+header (W010) in checks_csp, JWT signing (W011) in checks_jwt and Django settings its own checks
+skip (W023-W026) in checks_settings; all are re-exported here
+so nai_security.checks stays the single import surface.
 """
 
 from django.conf import settings
@@ -20,8 +22,19 @@ from .checks_hardening import (  # noqa: F401
     check_security_txt,
     check_staff_mfa,
 )
+from .checks_headers import (  # noqa: F401
+    check_allowed_hosts_wildcard,
+    check_cors_configuration,
+    check_fingerprint_headers,
+)
 from .checks_jwt import check_quantum_vulnerable_jwt  # noqa: F401
 from .checks_perimeter import check_geoip_database, check_trusted_proxy_depth  # noqa: F401
+from .checks_settings import (  # noqa: F401
+    check_forwarded_host,
+    check_password_hasher,
+    check_samesite_cookies,
+    check_upload_limits,
+)
 from .checks_signup import (  # noqa: F401
     check_account_hooks,
     check_captcha_secret,
@@ -97,68 +110,5 @@ def check_static_serving(app_configs, **kwargs):
             hint="django.views.static.serve is not hardened for production. Serve these from "
             "nginx or object storage instead.",
             id="nai_security.W003",
-        )
-    ]
-
-
-@register(Tags.security, deploy=True)
-def check_fingerprint_headers(app_configs, **kwargs):
-    installed = any(mw.endswith("ResponseHeaderMiddleware") for mw in getattr(settings, "MIDDLEWARE", []))
-    if installed:
-        return []
-    return [
-        Warning(
-            "Responses may advertise the stack to scanners.",
-            hint="Add 'nai_security.middleware.ResponseHeaderMiddleware' to MIDDLEWARE to strip "
-            "Server, X-Powered-By and similar. Headers set by nginx or gunicorn must be "
-            "removed at that layer instead.",
-            id="nai_security.W004",
-        )
-    ]
-
-
-@register(Tags.security, deploy=True)
-def check_allowed_hosts_wildcard(app_configs, **kwargs):
-    hosts = list(getattr(settings, "ALLOWED_HOSTS", []))
-    if "*" not in hosts:
-        return []
-    return [
-        Warning(
-            "ALLOWED_HOSTS accepts any Host header ('*').",
-            hint="Django's security.W020 only fires on an empty list, so this passes it. An "
-            "attacker controls the Host header, which reaches password-reset links, "
-            "absolute URLs built with build_absolute_uri(), and cache keys. List the real "
-            "hostnames instead.",
-            id="nai_security.W005",
-        )
-    ]
-
-
-@register(Tags.security, deploy=True)
-def check_cors_configuration(app_configs, **kwargs):
-    allow_all = getattr(settings, "CORS_ALLOW_ALL_ORIGINS", None)
-    if allow_all is None:
-        allow_all = getattr(settings, "CORS_ORIGIN_ALLOW_ALL", False)
-    wildcard_listed = "*" in list(getattr(settings, "CORS_ALLOWED_ORIGINS", []))
-    if not (allow_all or wildcard_listed):
-        return []
-
-    if getattr(settings, "CORS_ALLOW_CREDENTIALS", False):
-        return [
-            Warning(
-                "CORS allows every origin AND credentials.",
-                hint="Any site can drive authenticated requests as your logged-in users. "
-                "Browsers reject the literal pair, so django-cors-headers echoes the "
-                "request origin back instead — which is the same thing without the "
-                "protection. Set CORS_ALLOWED_ORIGINS to the real origins.",
-                id="nai_security.W006",
-            )
-        ]
-    return [
-        Warning(
-            "CORS allows every origin.",
-            hint="Any site can read responses from your API. Replace CORS_ALLOW_ALL_ORIGINS "
-            "with an explicit CORS_ALLOWED_ORIGINS list.",
-            id="nai_security.W006",
         )
     ]

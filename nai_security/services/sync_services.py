@@ -3,6 +3,7 @@ import logging
 from django.utils import timezone
 
 from ..models import BlockedDomain, BlockedUserAgent, SecuritySettings
+from .bad_bots import DEFAULT_BAD_BOTS as _DEFAULT_BAD_BOTS
 from .feeds import feed_timeout
 
 logger = logging.getLogger(__name__)
@@ -17,7 +18,7 @@ class DisposableDomainSync:
     """Sync disposable email domains from public lists."""
 
     SOURCES = (
-        'https://raw.githubusercontent.com/disposable-email-domains/disposable-email-domains/master/disposable_email_blocklist.conf',
+        'https://raw.githubusercontent.com/disposable-email-domains/disposable-email-domains/main/disposable_email_blocklist.conf',
     )
 
     @classmethod
@@ -89,29 +90,7 @@ class DisposableDomainSync:
 class BadBotSync:
     """Sync bad bot user agents from public lists."""
 
-    DEFAULT_BAD_BOTS = (
-        ('AhrefsBot', 'contains', 'scraper', 'SEO scraper'),
-        ('SemrushBot', 'contains', 'scraper', 'SEO scraper'),
-        ('MJ12bot', 'contains', 'scraper', 'SEO scraper'),
-        ('DotBot', 'contains', 'scraper', 'SEO scraper'),
-        ('BLEXBot', 'contains', 'scraper', 'SEO scraper'),
-        ('serpstatbot', 'contains', 'scraper', 'SEO scraper'),
-        ('SeekportBot', 'contains', 'scraper', 'SEO scraper'),
-        ('zgrab', 'contains', 'attack', 'Security scanner'),
-        ('masscan', 'contains', 'attack', 'Security scanner'),
-        ('Nuclei', 'contains', 'attack', 'Security scanner'),
-        ('sqlmap', 'contains', 'attack', 'SQL injection tool'),
-        ('nikto', 'contains', 'attack', 'Vulnerability scanner'),
-        ('nmap', 'contains', 'attack', 'Network scanner'),
-        ('libwww-perl', 'contains', 'bot', 'Generic bot'),
-        ('Scrapy', 'contains', 'scraper', 'Web scraper'),
-        ('CCBot', 'contains', 'scraper', 'Common Crawl bot'),
-        ('Bytespider', 'contains', 'scraper', 'ByteDance spider'),
-        ('GPTBot', 'contains', 'scraper', 'OpenAI crawler'),
-        ('ClaudeBot', 'contains', 'scraper', 'Anthropic crawler'),
-        ('anthropic-ai', 'contains', 'scraper', 'Anthropic crawler'),
-        ('ChatGPT-User', 'contains', 'scraper', 'OpenAI crawler'),
-    )
+    DEFAULT_BAD_BOTS = _DEFAULT_BAD_BOTS
 
     @classmethod
     def sync(cls) -> dict:

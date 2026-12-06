@@ -2,7 +2,7 @@ from django.contrib import admin
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
 
-from ..block_counts import UA_KEY, buffered
+from ..block_counts import UA_KEY
 from ..models import (
     BlockedCountry,
     BlockedDomain,
@@ -11,6 +11,7 @@ from ..models import (
     BlockedUserAgent,
 )
 from .base import IMPORT_EXPORT_BASES, ModelAdmin, resources
+from .block_count_admin import BlockCountAdmin
 
 if resources is not None:
 
@@ -90,16 +91,13 @@ class BlockedDomainAdmin(*IMPORT_EXPORT_BASES):  # type: ignore[misc]
 
 
 @admin.register(BlockedUserAgent)
-class BlockedUserAgentAdmin(ModelAdmin):
+class BlockedUserAgentAdmin(BlockCountAdmin):
+    block_key = UA_KEY
     list_display = ["pattern_short", "block_type", "category", "is_active", "blocks", "is_auto_synced"]
     list_filter = ["is_active", "is_auto_synced", "category", "block_type"]
     search_fields = ["pattern", "description"]
     list_editable = ["is_active"]
     ordering = ["-block_count"]
-
-    @admin.display(description="Blocks", ordering="block_count")
-    def blocks(self, obj):
-        return obj.block_count + buffered(UA_KEY, obj.pk)
 
     @admin.display(description="Pattern")
     def pattern_short(self, obj):

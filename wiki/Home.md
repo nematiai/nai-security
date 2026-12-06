@@ -85,9 +85,10 @@ open Django admin → **Security Settings** and enable the checks you need.
 - Sends auto-block alerts by email and Telegram; admin security dashboard; CSP report endpoint; `security.txt`;
   blocks pushed to Cloudflare
 - Tamper-evident security log: signed seals, ML-DSA-65 (post-quantum) or HMAC-SHA256
-- Deploy checks `W011`–`W022`: quantum-vulnerable JWT signing, weak CSP, `security.txt`, Celery pickle, legacy cookie
+- Deploy checks `W011`–`W027`: quantum-vulnerable JWT signing, weak CSP, `security.txt`, Celery pickle, legacy cookie
   salt, staff without MFA, no custom 500 page, CAPTCHA without a secret, alerts with no channel, MX check without
-  dnspython, unimportable account hooks, expiry with no verification source
+  dnspython, unimportable account hooks, expiry with no verification source, request limits off, a weak first
+  password hasher, SameSite `None` cookies, `USE_X_FORWARDED_HOST` without a trusted proxy, ALTCHA without its package
 - Optional django-axes handler with admin-controlled limits
 
 ## Support matrix (2.4.0)

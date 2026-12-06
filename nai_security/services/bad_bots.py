@@ -1,0 +1,25 @@
+"""User-agent patterns BadBotSync seeds as BlockedUserAgent rows: (pattern, block_type, category, description)."""
+
+DEFAULT_BAD_BOTS = (
+    ('AhrefsBot', 'contains', 'scraper', 'SEO scraper'),
+    ('SemrushBot', 'contains', 'scraper', 'SEO scraper'),
+    ('MJ12bot', 'contains', 'scraper', 'SEO scraper'),
+    ('DotBot', 'contains', 'scraper', 'SEO scraper'),
+    ('BLEXBot', 'contains', 'scraper', 'SEO scraper'),
+    ('serpstatbot', 'contains', 'scraper', 'SEO scraper'),
+    ('SeekportBot', 'contains', 'scraper', 'SEO scraper'),
+    ('zgrab', 'contains', 'attack', 'Security scanner'),
+    ('masscan', 'contains', 'attack', 'Security scanner'),
+    ('Nuclei', 'contains', 'attack', 'Security scanner'),
+    ('sqlmap', 'contains', 'attack', 'SQL injection tool'),
+    ('nikto', 'contains', 'attack', 'Vulnerability scanner'),
+    ('nmap', 'contains', 'attack', 'Network scanner'),
+    ('libwww-perl', 'contains', 'bot', 'Generic bot'),
+    ('Scrapy', 'contains', 'scraper', 'Web scraper'),
+    ('CCBot', 'contains', 'scraper', 'Common Crawl bot'),
+    ('Bytespider', 'contains', 'scraper', 'ByteDance spider'),
+    ('GPTBot', 'contains', 'scraper', 'OpenAI crawler'),
+    ('ClaudeBot', 'contains', 'scraper', 'Anthropic crawler'),
+    ('anthropic-ai', 'contains', 'scraper', 'Anthropic crawler'),
+    ('ChatGPT-User', 'contains', 'scraper', 'OpenAI crawler'),
+)

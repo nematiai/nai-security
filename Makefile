@@ -7,7 +7,8 @@
 #   make test-floors  Run pytest on Python 3.11 at the lowest declared versions
 #   make build     Build sdist/wheel + twine check
 #   make publish   API check, then upload current version to PyPI
-#   make build-pip One command: sync venv, test, build, upload the pyproject version to PyPI, tag it
+#   make audit     pip-audit every locked package (all extras) against known vulnerabilities
+#   make build-pip One command: sync venv, audit, test, build, upload the pyproject version to PyPI, tag it
 #   make version   Show current version
 #   make wiki      Publish wiki/*.md to GitHub Wiki
 #   make docs      Build GitHub Pages site locally (MkDocs)
@@ -18,25 +19,31 @@ export NAI_RELEASE_ENV_FILE := ../env/pip
 PYTHON ?= .venv/bin/python
 PYTEST ?= .venv/bin/pytest
 
-.PHONY: help sync check release test test-floors build build-pip publish version bump wiki docs docs-serve ensure-venv
+.PHONY: help sync audit check release test test-floors build build-pip publish version bump wiki docs docs-serve ensure-venv
 
 help:
 	@echo "Targets:"
 	@echo "  make check     Verify PYPI_TOKEN from $(NAI_RELEASE_ENV_FILE) against the PyPI API"
-	@echo "  make sync      Create or update .venv from uv.lock (uv sync --all-extras --frozen)"
+	@echo "  make sync      Create or update .venv from uv.lock (uv sync --all-extras --locked)"
+	@echo "  make audit     pip-audit every locked package; release and build-pip stop on a known vulnerability"
 	@echo "  make release   Sync .venv, then interactive release: version prompt, tests, build, git tag/push, PyPI upload"
 	@echo "  make bump      Interactive version bump only"
 	@echo "  make test      Run full pytest suite"
 	@echo "  make test-floors  Run pytest on Python 3.11 at the lowest declared versions"
 	@echo "  make build     Build sdist/wheel and run twine check"
 	@echo "  make publish   Verify API token, then upload current version to PyPI"
-	@echo "  make build-pip Sync venv, test, build, upload the pyproject version to PyPI, tag it"
+	@echo "  make build-pip Sync venv, audit, test, build, upload the pyproject version to PyPI, tag it"
 	@echo "  make wiki      Publish wiki/*.md pages to GitHub Wiki"
 	@echo "  make docs      Prepare wiki + build MkDocs site/ locally"
 	@echo "  make version   Print current version"
 
 sync:
-	uv sync --all-extras --frozen
+	uv sync --all-extras --locked
+
+# pip-audit cannot read uv.lock, so it audits the hash-pinned export of it (kept inside the ignored .venv).
+audit: ensure-venv
+	uv export -q --frozen --all-extras --no-emit-project --format requirements-txt -o .venv/audit-requirements.txt
+	.venv/bin/pip-audit -r .venv/audit-requirements.txt --require-hashes --disable-pip --progress-spinner off
 
 ensure-venv:
 	@if [ ! -x "$(PYTHON)" ]; then \
@@ -68,7 +75,7 @@ build: ensure-venv
 	@$(PYTHON) tools/release.py build
 
 # Refuses a dirty tree or a version already on PyPI before any network upload.
-build-pip: sync
+build-pip: sync audit
 	@$(PYTHON) tools/release.py build-pip
 
 # Always verify API token before upload.
@@ -76,7 +83,7 @@ publish: check
 	@$(PYTHON) tools/release.py publish
 
 # Syncs .venv from uv.lock first, then checks the token before any prompt.
-release: sync check
+release: sync check audit
 	@$(PYTHON) tools/release.py release
 
 wiki: ensure-venv

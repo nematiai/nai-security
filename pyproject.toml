@@ -53,6 +53,7 @@ redis = ["redis>=7.4.0,<9"]
 pq = ["cryptography>=50"]
 dns = ["dnspython>=2.9.2,<3"]
 psl = ["publicsuffixlist>=1.0.2"]
+altcha = ["altcha>=2.5.0,<3"]
 all = [
     "django-axes>=8.3.1,<10",
     "django-import-export>=4.4.6,<5",

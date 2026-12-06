@@ -20,7 +20,7 @@ Django security package: IP, network, country, email and user-agent blocking, ra
 - **Header Stripping** - Remove `Server`, `X-Powered-By` and similar so scanners cannot fingerprint the stack
 - **Injection Signatures** - Match requests against SQLi, NoSQL, GraphQL, LDAP, XPath, SSTI, XXE and HQL patterns across query string, form body, cookies, User-Agent and Referer. **Log-only by default**
 - **Passive Response Scan** - Opt-in inspection of *our own* responses for internal IPs, database errors, stack traces, key material, secrets in HTML comments and missing security headers
-- **Deploy Checks** - `manage.py check --deploy` flags exposure Django's own checks miss (dangerous routes, default admin prefix, Django-served static, `ALLOWED_HOSTS = ['*']`, open CORS, a zero or bogus proxy count, an unreadable GeoIP database, a `robots.txt` that maps your secrets)
+- **Deploy Checks** - `manage.py check --deploy` flags exposure Django's own checks miss (dangerous routes, default admin prefix, Django-served static, `ALLOWED_HOSTS = ['*']`, open CORS, a zero or bogus proxy count, an unreadable GeoIP database, a `robots.txt` that maps your secrets, request limits turned off, a weak first password hasher, SameSite `None` cookies, `USE_X_FORWARDED_HOST` without a trusted proxy)
 - **Path Blocking** - Reject scanner probes for dotfiles (`/.git`, `/.env`, `/.ssh`), leak paths (`/server-status`, `/phpinfo`) and leftover files by extension (`.bak`, `.sql`, `.log`, `.php`), keeping `/.well-known/` reachable
 - **Rate Limiting** - Enforces admin-configured `RateLimitRule` path limits per IP, user or API key, fixed or sliding window, with `Retry-After`
 - **Network Blocks & Feeds** - CIDR blocks, IPv6 `/64` grouping, opt-in Spamhaus DROP and Tor exit lists behind a feed guard
@@ -264,6 +264,7 @@ python manage.py download_geoip
 - `cryptography >= 50` (50.0.0 fixes GHSA-g6cj-pr64-35w5; 49.0.0 fixes GHSA-jwv3-5hgf-82ww and GHSA-m2h6-j472-rp4c) — ML-DSA-65 (post-quantum) signatures on sealed security logs (`pip install nai-security[pq]`); without it, seals can only use HMAC-SHA256
 - `dnspython >= 2.9.2, < 3` (2.9.2 fixes GHSA-vvf4-9x63-8xvv; 2.9.0 fixes GHSA-45c3-73f7-pv4m) — the optional MX-record check on signup domains (`pip install nai-security[dns]`)
 - `publicsuffixlist >= 1.0.2` — counts signups per registrable domain, so random subdomains share one limit (`pip install nai-security[psl]`); without it the exact domain is counted
+- `altcha >= 2.5.0, < 3` (MIT, no dependencies of its own) — the self-hosted ALTCHA CAPTCHA provider (`pip install nai-security[altcha]`)
 
 ## Signup Protection
 
@@ -303,8 +304,16 @@ record_signup_attempt(email, ip, success=created)  # once per attempt, refused o
   auto-blocker. A provider outage fails closed unless `captcha_fail_open`. Our own configuration errors (missing
   or invalid secret, `bad-request`, an HTTP 4xx, a provider that raises) always fail closed, are logged as errors
   and are never logged as `CAPTCHA_FAIL`. `NAI_SECURITY_CAPTCHA_HOSTNAMES` (a comma list in `.env`, exact match, empty =
-  any site) limits which sites' tokens count; `NAI_SECURITY_CAPTCHA_PROVIDER=turnstile`, or a
+  any site) limits which sites' tokens count; `NAI_SECURITY_CAPTCHA_PROVIDER=turnstile`, `altcha`, or a
   dotted path to your own class with a `verify(token, ip)` method.
+- **ALTCHA** (`NAI_SECURITY_CAPTCHA_PROVIDER=altcha`, `pip install nai-security[altcha]`): a self-hosted
+  proof-of-work CAPTCHA, so no visitor data leaves your server and signups keep working when Cloudflare is down.
+  Your frontend renders the [ALTCHA widget](https://github.com/altcha-org/altcha) (npm `altcha` 3.x, MIT; serve
+  its JS yourself) pointed at `GET /security/altcha/challenge/` (`nai_security.urls`), which hands out signed
+  puzzles; the widget solves one in the browser and posts it in the `altcha` field, and your form passes that to
+  `verify_captcha` exactly as for Turnstile. Each solved puzzle is accepted once; the signing key is derived from
+  `SECRET_KEY`, so there is no extra secret. `altcha_cost` (default 5000) and `altcha_expire_minutes` (10) are in
+  the admin. Proof of work makes abuse expensive rather than impossible, so Turnstile stays the stronger default.
 - **Domains**: a Blocked Domains row matches that exact domain; tick `include_subdomains` to block every subdomain
   too (existing rows keep exact matching). `reject_reserved_domains` makes `BlockedDomain.is_domain_blocked` refuse
   `example.com/.net/.org` and anything under `.test`, `.example`, `.invalid`, `.localhost` (RFC 2606/6761).
@@ -399,7 +408,10 @@ class SignupChecks(forms.Form):
         record_signup_attempt(self.cleaned_data.get("email") or "", get_client_ip(request), success=True)
 ```
 
-- **Headless:** the client sends the Turnstile token in the JSON body under `cf-turnstile-response`.
+- **Headless:** the client sends the Turnstile token in the JSON body under `cf-turnstile-response` (ALTCHA:
+  under `altcha`, after fetching and solving a puzzle from `/security/altcha/challenge/`).
+- **ALTCHA widget:** `<script type="module" src="/static/altcha/altcha.min.js"></script>` (your own copy) and
+  `<altcha-widget challenge="/security/altcha/challenge/"></altcha-widget>` inside the signup form.
 - **Social:** with `SOCIALACCOUNT_AUTO_SIGNUP = True` (allauth's default) a social signup whose email is free
   skips the form, so these checks do not run for it; only the risk score does. Set it to `False` to send every
   social signup through the form, and render the widget there too when CAPTCHA is on.

@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.11"
 resolution-markers = [
     "python_full_version >= '3.15' and platform_python_implementation != 'PyPy'",
@@ -191,6 +191,15 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/61/62/06741b579156360248d1ec624842ad0edf697050bbaf7c3e46394e106ad1/aiosignal-1.4.0.tar.gz", hash = "sha256:f47eecd9468083c2029cc99945502cb7708b082c232f9aca65da147157b251c7", size = 25007, upload-time = "2025-07-03T22:54:43.528Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/fb/76/641ae371508676492379f16e2fa48f4e2c11741bd63c48be4b12a6b09cba/aiosignal-1.4.0-py3-none-any.whl", hash = "sha256:053243f8b92b990551949e63930a839ff0cf0b0ebbe0597b0f3fb19e1a0fe82e", size = 7490, upload-time = "2025-07-03T22:54:42.156Z" },
+]
+
+[[package]]
+name = "altcha"
+version = "2.5.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/a5/55/5b521ef529ff81cebee89c65e39b245595ef8666a6f22ab277502aaa33a3/altcha-2.5.0.tar.gz", hash = "sha256:36aa53274436858b52399955e2008517b27dc1cd5e989affe08e8674c3023463", size = 43565, upload-time = "2026-11-21T05:43:05.62Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/56/f9/c512126aa330e3410fc2baf34542a4e7ff0b0954bbafddef5ea9b924ea45/altcha-2.5.0-py3-none-any.whl", hash = "sha256:3358f8d7ff43ba8e038c759dc70c5a90659dd45c6892c8921301c33454622b58", size = 27084, upload-time = "2026-11-21T05:43:04.462Z" },
 ]
 
 [[package]]
@@ -2268,7 +2277,7 @@ wheels = [
 
 [[package]]
 name = "nai-security"
-version = "2.4.0"
+version = "3.0.0"
 source = { editable = "." }
 dependencies = [
     { name = "django", version = "5.2.20", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
@@ -2286,6 +2295,9 @@ all = [
     { name = "django-unfold", version = "0.111.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.13'" },
     { name = "redis" },
     { name = "tablib" },
+]
+altcha = [
+    { name = "altcha" },
 ]
 axes = [
     { name = "django-axes" },
@@ -2334,6 +2346,7 @@ unfold = [
 
 [package.metadata]
 requires-dist = [
+    { name = "altcha", marker = "extra == 'altcha'", specifier = ">=2.5.0,<3" },
     { name = "build", marker = "extra == 'dev'", specifier = ">=1.6" },
     { name = "celery", marker = "extra == 'celery'", specifier = ">=5.6.0,<6" },
     { name = "cryptography", marker = "extra == 'pq'", specifier = ">=50" },
@@ -2365,7 +2378,7 @@ requires-dist = [
     { name = "tablib", marker = "extra == 'import-export'", specifier = ">=3.10.0" },
     { name = "twine", marker = "extra == 'dev'", specifier = ">=7.0" },
 ]
-provides-extras = ["axes", "import-export", "unfold", "celery", "redis", "pq", "dns", "psl", "all", "dev", "docs"]
+provides-extras = ["axes", "import-export", "unfold", "celery", "redis", "pq", "dns", "psl", "altcha", "all", "dev", "docs"]
 
 [[package]]
 name = "nh3"
@@ -2677,11 +2690,11 @@ wheels = [
 
 [[package]]
 name = "publicsuffixlist"
-version = "1.1.2.20261205"
+version = "1.1.2.20261206"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/72/64/7b813636046fd63ac9a5efda96b79921b5e5d22f18a9b24e8018e597af2e/publicsuffixlist-1.1.2.20261205.tar.gz", hash = "sha256:cfc0bcc26a984ae0b8fc9dafa4632685905d1f1c7e4901da521bcfdc22cb7c65", size = 109751, upload-time = "2026-12-05T11:46:08.947Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/87/0b/eb847fef004b4cb6b3c74caf0b318d2cb7159a6ccce1368b938abf17fe0c/publicsuffixlist-1.1.2.20261206.tar.gz", hash = "sha256:1e7be05e927729a74869fc318c61d11647f25c497cb24159d020745c4feadfdd", size = 109995, upload-time = "2026-12-06T11:43:11.341Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ee/6b/fbc3da62be7d32153c9e02d731b103e175336755fdaf438617b929c545c5/publicsuffixlist-1.1.2.20261205-py3-none-any.whl", hash = "sha256:b5e41050f73c517c5d15eefc154696e206dfcd865983295398e6c1f3e24e98b9", size = 112579, upload-time = "2026-12-05T11:46:07.831Z" },
+    { url = "https://files.pythonhosted.org/packages/d0/ac/5c4d4aceaefcd868141b0b14bfda5370fe6798179022f2d241316d72b5ff/publicsuffixlist-1.1.2.20261206-py3-none-any.whl", hash = "sha256:35a5b8180a32c399459869d6b0c9fce062bf7d334c85447bbb13dcbeccf9750d", size = 112839, upload-time = "2026-12-06T11:43:10.174Z" },
 ]
 
 [[package]]

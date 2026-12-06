@@ -2,7 +2,22 @@
 
 ## Unreleased
 
-**BREAKING: every one of the 64 settings is now required, and the code has no defaults.** `NaiSecurityConfig.ready()` calls `nai_security.conf.validate()`, so `manage.py`, `runserver`, WSGI and ASGI refuse to start with `ImproperlyConfigured: nai-security settings: missing <KEY>, ...`, naming every missing key and never a value. This release must ship as a new major version.
+**ALTCHA, a self-hosted CAPTCHA provider; five new deploy checks (`W023`–`W027`); the disposable-domain feed fixed to its `main` branch; releases audited and published to GitHub Releases.** Migration `0017` (two admin fields). No new required setting, so existing installs keep starting.
+
+- ALTCHA (`NAI_SECURITY_CAPTCHA_PROVIDER = 'altcha'`, `pip install nai-security[altcha]`, MIT): the visitor's browser solves a signed proof-of-work puzzle from the new `GET altcha/challenge/` view (404 unless ALTCHA is the provider) and the form sends it to `verify_captcha` like a Turnstile token. Nothing leaves the server. Each solved puzzle passes once (the library alone would accept it again until it expires); a forged, expired or replayed one is refused and logged as `CAPTCHA_FAIL`; a cache outage follows `captcha_fail_open`. The signing key is derived from `SECRET_KEY`. `altcha_cost` and `altcha_expire_minutes` are new admin fields. `W027`: ALTCHA chosen but the package is missing. The challenge page for auto-blocked visitors still uses Turnstile.
+
+- `W023`: `DATA_UPLOAD_MAX_MEMORY_SIZE`, `DATA_UPLOAD_MAX_NUMBER_FIELDS` or `DATA_UPLOAD_MAX_NUMBER_FILES` is `None`, so that request limit is off. `W024`: `PASSWORD_HASHERS` starts with a weak hasher (MD5, SHA1, crypt). `W025`: `SESSION_COOKIE_SAMESITE` or `CSRF_COOKIE_SAMESITE` is `'None'` or `False`. `W026`: `USE_X_FORWARDED_HOST` is on with no trusted proxy configured (`NAI_SECURITY_TRUST_PROXY_HEADERS` + `NAI_SECURITY_APPROVED_PROXIES`). Django's own checks look at none of these.
+- The disposable-domain sync fetched `disposable-email-domains` from its old `master` branch, which only worked through GitHub's rename redirect; it now uses `main`.
+- `make release` and `make build-pip` run the new `make audit` (pip-audit over every locked package, all extras, hash-checked) and stop on a known vulnerability; `make sync` uses `uv sync --locked`, so a lockfile out of step with `pyproject.toml` stops instead of being rewritten; `twine check` runs with `--strict`.
+- A release now creates its GitHub Release from the pushed tag (`gh release create --verify-tag --notes-from-tag`); 2.0.0, 2.3.0 and 3.0.0 had none, so the Releases list stopped at 1.18.0. Without `gh` the command is printed instead.
+- The Blocks column on Blocked User Agents and Rate Limit Rules showed persisted + buffered counts with one cache `get` per row; a changelist page now reads every buffered count in one `get_many`. A row shown outside a changelist still reads its own count.
+- `make release` now turns `## Unreleased` into the dated release heading, and every version bump (`make bump`, `make release`) writes the new version into `uv.lock`; 3.0.0 shipped without either.
+- Modules and tests over 150 lines were split into smaller files; behaviour unchanged (850 tests pass, coverage 92.78 %).
+- `publicsuffixlist` (`psl` extra) locked at 1.1.2.20261206.
+
+## 2026-12-05
+
+**3.0.0 — BREAKING: every one of the 64 settings is now required, and the code has no defaults.** `NaiSecurityConfig.ready()` calls `nai_security.conf.validate()`, so `manage.py`, `runserver`, WSGI and ASGI refuse to start with `ImproperlyConfigured: nai-security settings: missing <KEY>, ...`, naming every missing key and never a value. This release must ship as a new major version.
 
 **Signup abuse hardening: IP-independent signup velocity limits, server-side CAPTCHA, reserved and mail-less domain checks, automated account response, lossless block counts.** Migrations `0014`–`0016`. Everything new starts off; automated response starts in dry-run.
 

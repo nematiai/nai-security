@@ -1,9 +1,8 @@
-"""Paths, prompts, shell and version-file helpers shared by the release commands."""
+"""Paths, credentials, shell, pre-publish guards and the notes a release writes."""
 
 from __future__ import annotations
 
 import os
-import re
 import subprocess
 import sys
 from pathlib import Path
@@ -13,13 +12,13 @@ PYPROJECT = ROOT / "pyproject.toml"
 INIT = ROOT / "nai_security" / "__init__.py"
 UPGRADING = ROOT / "wiki" / "Upgrading.md"
 UPGRADING_DIR = ROOT / "wiki" / "upgrading"
+CHANGELOG = ROOT / "docs" / "changelog.md"
+LOCK = ROOT / "uv.lock"
 DEP_TESTS = ROOT / "tests" / "test_dependency_imports.py"
 DIST = ROOT / "dist"
 VENV_PYTHON = ROOT / ".venv" / "bin" / "python"
 VENV_PYTEST = ROOT / ".venv" / "bin" / "pytest"
 VENV_TWINE = ROOT / ".venv" / "bin" / "twine"
-
-VERSION_RE = re.compile(r"^\d+\.\d+\.\d+(?:(?:a|b|rc)\d+)?$")
 
 
 def python_bin() -> str:
@@ -51,25 +50,6 @@ def load_dotenv() -> None:
             os.environ[key] = value
 
 
-def ask(prompt: str, default: str | None = None) -> str:
-    suffix = f" [{default}]" if default is not None else ""
-    raw = input(f"{prompt}{suffix}: ").strip()
-    if not raw and default is not None:
-        return default
-    return raw
-
-
-def ask_yes(prompt: str, default: bool = True) -> bool:
-    hint = "Y/n" if default else "y/N"
-    raw = ask(f"{prompt} ({hint})", "y" if default else "n").lower()
-    if raw in {"", "y", "yes"}:
-        return True
-    if raw in {"n", "no"}:
-        return False
-    print("Please answer y or n.")
-    return ask_yes(prompt, default=default)
-
-
 def run(cmd: list[str], *, env: dict | None = None, check: bool = True) -> int:
     print("+", " ".join(cmd))
     completed = subprocess.run(cmd, cwd=ROOT, env=env, check=False)
@@ -78,58 +58,22 @@ def run(cmd: list[str], *, env: dict | None = None, check: bool = True) -> int:
     return completed.returncode
 
 
-def current_version() -> str:
-    text = PYPROJECT.read_text(encoding="utf-8")
-    match = re.search(r'^version\s*=\s*"([^"]+)"', text, re.MULTILINE)
-    if not match:
-        raise SystemExit("Could not find version in pyproject.toml")
-    return match.group(1)
-
-
-def set_version(new_version: str) -> None:
-    # pyproject.toml
-    pyproject = PYPROJECT.read_text(encoding="utf-8")
-    pyproject, n = re.subn(
-        r'^version\s*=\s*"[^"]+"',
-        f'version = "{new_version}"',
-        pyproject,
-        count=1,
-        flags=re.MULTILINE,
-    )
-    if n != 1:
-        raise SystemExit("Failed to update version in pyproject.toml")
-    PYPROJECT.write_text(pyproject, encoding="utf-8", newline="\n")
-
-    # nai_security/__init__.py
-    init = INIT.read_text(encoding="utf-8")
-    init, n = re.subn(
-        r"^__version__\s*=\s*['\"][^'\"]+['\"]",
-        f"__version__ = '{new_version}'",
-        init,
-        count=1,
-        flags=re.MULTILINE,
-    )
-    if n != 1:
-        raise SystemExit("Failed to update __version__ in nai_security/__init__.py")
-    INIT.write_text(init, encoding="utf-8", newline="\n")
-
-    # dependency contract test hard-coded expectation, if present
-    if DEP_TESTS.exists():
-        dep = DEP_TESTS.read_text(encoding="utf-8")
-        dep2, n = re.subn(
-            r'assert project\["version"\] == "[^"]+"',
-            f'assert project["version"] == "{new_version}"',
-            dep,
-            count=1,
-        )
-        if n == 1:
-            DEP_TESTS.write_text(dep2, encoding="utf-8", newline="\n")
-
-
 def run_tests() -> None:
     env = os.environ.copy()
     env["PYTHONPATH"] = str(ROOT)
-    run([str(VENV_PYTEST if VENV_PYTEST.exists() else "pytest"), "-q"], env=env)
+    pytest = str(VENV_PYTEST if VENV_PYTEST.exists() else "pytest")
+    run([pytest, "-q"], env=env)
+    run([pytest, "-q", "--ds=tests.allauth.settings", "tests/allauth"], env=env)
+
+
+def stamp_changelog(version: str, today: str) -> bool:
+    """Turn the Unreleased section into this release: dated heading, version on its first line."""
+    text = CHANGELOG.read_text(encoding="utf-8")
+    head = "## Unreleased\n\n**"
+    if head not in text:
+        return False
+    CHANGELOG.write_text(text.replace(head, f"## {today}\n\n**{version} — ", 1), encoding="utf-8", newline="\n")
+    return True
 
 
 def assert_publishable(name: str, version: str) -> None:

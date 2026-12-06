@@ -73,7 +73,7 @@ the Django settings from your own config loader instead, as long as every key is
 | `NAI_SECURITY_TURNSTILE_SITE_KEY` | `str` | empty | Cloudflare Turnstile site key for `challenge_auto_blocks` |
 | `NAI_SECURITY_TURNSTILE_SECRET_KEY` | `str`, secret | empty | Turnstile secret; it also verifies signup CAPTCHAs |
 | `NAI_SECURITY_CHALLENGE_PASS_MINUTES` | `int` | `60` | How long a solved challenge lets the IP through |
-| `NAI_SECURITY_CAPTCHA_PROVIDER` | `str` | `turnstile` | `turnstile`, or the dotted path of a class with `verify(token, ip)` |
+| `NAI_SECURITY_CAPTCHA_PROVIDER` | `str` | `turnstile` | `turnstile`, `altcha` (self-hosted, `nai-security[altcha]`), or the dotted path of a class with `verify(token, ip)` |
 | `NAI_SECURITY_CAPTCHA_TIMEOUT` | `float` | `10` | Siteverify timeout in seconds |
 | `NAI_SECURITY_CAPTCHA_RETRIES` | `int` | `1` | Retries on network errors and 5xx |
 | `NAI_SECURITY_CAPTCHA_HOSTNAMES` | `csv` | empty | Hostnames a token must be solved on (exact match). Empty accepts any site |
@@ -264,6 +264,11 @@ python manage.py check --deploy
 | `nai_security.W020` | `mx_check_enabled` without dnspython (`nai-security[dns]`) |
 | `nai_security.W021` | `NAI_SECURITY_PROTECTED_ACCOUNT_CHECK`, `NAI_SECURITY_EMAIL_VERIFIED_CHECK` or `NAI_SECURITY_CAPTCHA_PROVIDER` cannot be imported |
 | `nai_security.W022` | `unverified_expiry_enabled` without django-allauth or `NAI_SECURITY_EMAIL_VERIFIED_CHECK`, so nothing expires |
+| `nai_security.W023` | `DATA_UPLOAD_MAX_MEMORY_SIZE`, `DATA_UPLOAD_MAX_NUMBER_FIELDS` or `DATA_UPLOAD_MAX_NUMBER_FILES` is `None`, which turns that request limit off |
+| `nai_security.W024` | `PASSWORD_HASHERS` starts with a weak hasher (MD5, SHA1, crypt), so new passwords are stored with it |
+| `nai_security.W025` | `SESSION_COOKIE_SAMESITE` or `CSRF_COOKIE_SAMESITE` is `'None'` or `False`, so the cookie travels on cross-site requests |
+| `nai_security.W026` | `USE_X_FORWARDED_HOST` is on without `NAI_SECURITY_TRUST_PROXY_HEADERS` and `NAI_SECURITY_APPROVED_PROXIES`, so the client controls the Host |
+| `nai_security.W027` | `captcha_enabled` with `NAI_SECURITY_CAPTCHA_PROVIDER = 'altcha'` but the `altcha` package is not installed |
 
 `W005` and `W006` do inspect settings, but ones Django's own checks miss: `security.W020` fires only
 when `ALLOWED_HOSTS` is **empty**, so `['*']` — the configuration that actually enables host-header

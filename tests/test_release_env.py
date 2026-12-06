@@ -117,3 +117,24 @@ def test_publishing_refuses_a_run_without_a_person_at_a_terminal(monkeypatch):
             release_env.require_terminal(command)
     release_env.require_terminal("version")
     release_env.require_terminal("build")
+
+
+def test_a_release_dates_the_unreleased_changelog_section(tmp_path, monkeypatch):
+    log = tmp_path / "changelog.md"
+    log.write_text("# Changelog\n\n## Unreleased\n\n**New things.** Details.\n\n## 2026-01-01\n", encoding="utf-8")
+    monkeypatch.setattr(release_env, "CHANGELOG", log)
+    assert release_env.stamp_changelog("3.1.0", "2026-12-24") is True
+    assert "## 2026-12-24\n\n**3.1.0 — New things.**" in log.read_text(encoding="utf-8")
+    assert release_env.stamp_changelog("3.1.1", "2026-12-25") is False
+
+
+def test_a_version_bump_also_updates_the_lockfile(monkeypatch):
+    monkeypatch.syspath_prepend(str(release_env.ROOT / "tools"))
+    from release_version import lock_with_version
+
+    lock = '[[package]]\nname = "other"\nversion = "1.0.0"\n\n[[package]]\nname = "nai-security"\nversion = "2.4.0"\n'
+    bumped = lock_with_version(lock, "nai-security", "3.0.0")
+    assert 'name = "nai-security"\nversion = "3.0.0"' in bumped
+    assert 'name = "other"\nversion = "1.0.0"' in bumped
+    with pytest.raises(SystemExit, match="Could not find"):
+        lock_with_version(lock, "missing", "1.0.0")

@@ -52,6 +52,24 @@ def check_mx_dependency(app_configs, **kwargs):
     return []
 
 
+@register(Tags.security, deploy=True)
+def check_altcha_dependency(app_configs, **kwargs):
+    row = _settings_row()
+    if not row or not row.captcha_enabled or settings.NAI_SECURITY_CAPTCHA_PROVIDER != 'altcha':
+        return []
+    try:
+        import altcha  # noqa: F401
+    except ImportError:
+        return [
+            Warning(
+                "NAI_SECURITY_CAPTCHA_PROVIDER is 'altcha' but the altcha package is not installed.",
+                hint="Every CAPTCHA fails closed and the puzzle endpoint errors. Install nai-security[altcha].",
+                id="nai_security.W027",
+            )
+        ]
+    return []
+
+
 NOTIFYING = ('notify_on_auto_block', 'auto_response_enabled', 'unverified_expiry_enabled')
 
 

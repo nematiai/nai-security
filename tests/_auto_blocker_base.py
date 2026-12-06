@@ -1,7 +1,7 @@
 from django.core.cache import cache
 from django.test import TestCase
 
-from nai_security.models import SecurityLog, SecuritySettings
+from nai_security.models import BlockedIP, SecurityLog, SecuritySettings
 
 
 class AutoBlockerBaseTest(TestCase):
@@ -28,3 +28,7 @@ class AutoBlockerBaseTest(TestCase):
                 path='/test/',
                 country_code=country_code,
             )
+
+
+def _blocked(ip):
+    return BlockedIP.objects.filter(ip_address=ip, is_active=True, is_auto_blocked=True).exists()

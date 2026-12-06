@@ -63,6 +63,15 @@ class SecuritySettingsSignup(models.Model):
     captcha_fail_open = models.BooleanField(
         default=False, help_text="Let signups through while the CAPTCHA provider is unreachable. Off = fail closed"
     )
+    altcha_cost = models.PositiveIntegerField(
+        default=5000,
+        validators=[MinValueValidator(1)],
+        help_text="ALTCHA only: PBKDF2 rounds the visitor's browser runs per puzzle. Higher costs bots more and "
+        "makes people wait longer",
+    )
+    altcha_expire_minutes = models.PositiveIntegerField(
+        default=10, validators=[MinValueValidator(1)], help_text="ALTCHA only: how long a puzzle can be solved and sent"
+    )
     reject_reserved_domains = models.BooleanField(
         default=False,
         help_text="Refuse addresses at names reserved by RFC 2606/6761, which cannot receive mail: "

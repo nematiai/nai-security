@@ -1,45 +1,8 @@
 from unittest.mock import patch
 
-from django.core.cache import cache
-from django.test import TestCase
-
-from nai_security.models import (
-    BlockedDomain,
-    BlockedUserAgent,
-    SecuritySettings,
-)
-from nai_security.services.sync_services import (
-    BadBotSync,
-    DisposableDomainSync,
-    sync_all,
-)
-
-REQUESTS_GET = 'requests.get'
-
-
-class _Response:
-    def __init__(self, text='', ok=True):
-        self.text = text
-        self._ok = ok
-
-    def raise_for_status(self):
-        if not self._ok:
-            raise RuntimeError('502')
-
-
-class SyncBaseTest(TestCase):
-    """get_settings() caches the singleton for 5 minutes; a rollback does not evict it."""
-
-    def setUp(self):
-        cache.clear()
-        self.settings_row = SecuritySettings.get_settings()
-        self.settings_row.sync_disposable_domains = True
-        self.settings_row.sync_bad_bots = True
-        self.settings_row.save()
-        cache.clear()
-
-    def tearDown(self):
-        cache.clear()
+from nai_security.models import BlockedDomain, BlockedUserAgent, SecuritySettings
+from nai_security.services.sync_services import BadBotSync, DisposableDomainSync, sync_all
+from tests._sync import REQUESTS_GET, SyncBaseTest, _Response
 
 
 class DisposableDomainSyncTest(SyncBaseTest):
@@ -108,45 +71,3 @@ class SyncAllTest(SyncBaseTest):
         )
         self.assertEqual(result['disposable_domains']['status'], 'success')
         self.assertEqual(result['bad_bots']['status'], 'success')
-
-
-class SyncCommentAndCountTest(SyncBaseTest):
-    def test_indented_comment_is_not_stored_as_a_domain(self):
-        body = '  # indented comment\nmailinator.com\n'
-        with patch(REQUESTS_GET, return_value=_Response(body)):
-            result = DisposableDomainSync.sync()
-
-        self.assertEqual(result['added'], 1)
-        self.assertEqual(
-            set(BlockedDomain.objects.values_list('domain', flat=True)),
-            {'mailinator.com'},
-        )
-
-    def test_added_counts_only_rows_actually_inserted(self):
-        BlockedDomain.objects.create(domain='mailinator.com')
-        with patch(REQUESTS_GET, return_value=_Response('mailinator.com\nguerrillamail.com\n')):
-            result = DisposableDomainSync.sync()
-
-        self.assertEqual(result['added'], 1)
-        self.assertEqual(BlockedDomain.objects.count(), 2)
-
-
-class SyncWithoutSettingsRowTest(TestCase):
-    """No SecuritySettings row exists until an admin saves the page (R1-09)."""
-
-    def setUp(self):
-        cache.clear()
-
-    def tearDown(self):
-        cache.clear()
-
-    def test_domain_sync_records_time_with_no_settings_row(self):
-        self.assertFalse(SecuritySettings.objects.exists())
-        with patch(REQUESTS_GET, return_value=_Response('mailinator.com\n')):
-            DisposableDomainSync.sync()
-        self.assertIsNotNone(SecuritySettings.objects.get(pk=1).last_sync_at)
-
-    def test_bad_bot_sync_records_time_with_no_settings_row(self):
-        self.assertFalse(SecuritySettings.objects.exists())
-        BadBotSync.sync()
-        self.assertIsNotNone(SecuritySettings.objects.get(pk=1).last_sync_at)

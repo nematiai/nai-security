@@ -1,4 +1,4 @@
-"""CSP violation reports (Django has no receiver for them) and RFC 9116 security.txt."""
+"""CSP violation reports (Django has no receiver for them), RFC 9116 security.txt and ALTCHA puzzles."""
 
 import json
 import time
@@ -6,7 +6,7 @@ from datetime import datetime
 from urllib.parse import urlsplit
 
 from django.conf import settings
-from django.http import HttpResponse, HttpResponseNotFound
+from django.http import Http404, HttpResponse, HttpResponseNotFound, JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
 
@@ -80,3 +80,15 @@ def security_txt(request):
         for value in (values if isinstance(values, (list, tuple)) else [values])
     ]
     return HttpResponse("\n".join(lines) + "\n", content_type='text/plain; charset=utf-8')
+
+
+@require_GET
+def altcha_challenge(request):
+    """A fresh ALTCHA puzzle for the widget's `challenge` URL; 404 unless ALTCHA is the CAPTCHA provider."""
+    if settings.NAI_SECURITY_CAPTCHA_PROVIDER != 'altcha':
+        raise Http404
+    from .signup.altcha import new_challenge
+
+    response = JsonResponse(new_challenge())
+    response['Cache-Control'] = 'no-store'
+    return response

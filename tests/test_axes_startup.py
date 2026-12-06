@@ -34,11 +34,11 @@ class AxesStartupTest(TestCase):
 
     def test_first_request_loads_cooloff_and_expiry_once(self):
         apps.get_app_config('nai_security').ready()
-        request_started.send(sender=None)
+        self.client.get('/')
         self.assertEqual(django_settings.AXES_COOLOFF_TIME, timedelta(minutes=15))
         self.assertTrue(django_settings.AXES_USE_ATTEMPT_EXPIRATION)
 
         SecuritySettings.objects.filter(pk=1).update(axes_cooloff_minutes=20)
         cache.clear()
-        request_started.send(sender=None)
+        self.client.get('/')
         self.assertEqual(django_settings.AXES_COOLOFF_TIME, timedelta(minutes=15))

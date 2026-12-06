@@ -79,12 +79,12 @@ def _judge(body: dict) -> CaptchaResult:
     return _misconfigured(*codes) if set(codes) & OUR_ERRORS else CaptchaResult(False, codes)
 
 
-PROVIDERS = {'turnstile': TurnstileProvider}
+PROVIDERS = {'turnstile': TurnstileProvider, 'altcha': 'nai_security.signup.altcha.AltchaProvider'}
 
 
 def _provider():
-    name = settings.NAI_SECURITY_CAPTCHA_PROVIDER
-    return (PROVIDERS.get(name) or import_string(name))()
+    provider = PROVIDERS.get(settings.NAI_SECURITY_CAPTCHA_PROVIDER, settings.NAI_SECURITY_CAPTCHA_PROVIDER)
+    return (import_string(provider) if isinstance(provider, str) else provider)()
 
 
 def verify_captcha(token: str, ip: str | None = None) -> CaptchaResult:

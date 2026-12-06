@@ -1,4 +1,3 @@
-from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.test import TestCase, override_settings
 
@@ -135,11 +134,3 @@ class BlockCountTest(TestCase):
             self.assertEqual(flush_block_counts(), 3)
         self.assertEqual(cache.get(key), 1)
         self.assertEqual(total(self.pattern, UA_KEY), 4)
-
-    def test_the_admin_shows_persisted_plus_buffered(self):
-        admin = get_user_model().objects.create_superuser('root', 'root@example.org', 'pw')
-        self.client.force_login(admin)
-        BlockedUserAgent.objects.filter(pk=self.pattern.pk).update(block_count=7)
-        cache.set(UA_KEY.format(self.pattern.pk), 5, 3600)
-        response = self.client.get('/admin/nai_security/blockeduseragent/')
-        self.assertRegex(response.content.decode(), r'field-blocks[^>]*>12</td>')

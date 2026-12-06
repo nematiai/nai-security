@@ -2,9 +2,10 @@ from django.contrib import admin
 from django.utils import timezone
 from django.utils.safestring import mark_safe
 
-from ..block_counts import RULE_KEY, buffered
+from ..block_counts import RULE_KEY
 from ..models import AllowedCountry, RateLimitRule, WhitelistedIP, WhitelistedUser
 from .base import ModelAdmin
+from .block_count_admin import BlockCountAdmin
 
 
 @admin.register(WhitelistedIP)
@@ -56,13 +57,10 @@ class AllowedCountryAdmin(ModelAdmin):
 
 
 @admin.register(RateLimitRule)
-class RateLimitRuleAdmin(ModelAdmin):
+class RateLimitRuleAdmin(BlockCountAdmin):
+    block_key = RULE_KEY
     list_display = ["name", "path_pattern", "method", "rate", "key_by", "sliding_window", "is_active", "blocks"]
     list_filter = ["is_active", "method", "rate", "key_by"]
     search_fields = ["name", "path_pattern"]
     list_editable = ["is_active", "rate"]
     ordering = ["path_pattern"]
-
-    @admin.display(description="Blocks", ordering="block_count")
-    def blocks(self, obj):
-        return obj.block_count + buffered(RULE_KEY, obj.pk)

@@ -20,6 +20,7 @@ SIGNUP_FIELDSETS = (
         {
             "fields": (
                 ("captcha_enabled", "captcha_mode", "captcha_fail_open"),
+                ("altcha_cost", "altcha_expire_minutes"),
                 ("reject_reserved_domains", "mx_check_enabled"),
             ),
             "description": "CAPTCHA takes effect only where your signup code calls nai_security.signup.verify_captcha; "

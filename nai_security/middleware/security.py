@@ -1,21 +1,18 @@
 import logging
 
-from django.conf import settings as django_settings
 from django.db import DatabaseError
 from django.http import HttpResponse, HttpResponseForbidden
-from django.utils import timezone
 
-from .. import challenge
-from ..cache import cache, rule_cache_seconds
+from ..cache import cache
 from ..honeypot import check_honeypot
 from ..models import SecurityLog, SecuritySettings
-from ..networks import blocked_network
 from ..paths import exempt_path_matcher, is_dangerous_path
 from ..services.auto_blocker import AutoBlocker
 from ..signatures import scan_request
 from ..utils import get_client_ip, get_country_from_ip, is_local_request
 from .countries import any_country_blocked, is_country_allowed, is_country_blocked
 from .guards import fake_crawler, hosting_network
+from .ip_blocks import ip_block_response
 from .lookups import (
     get_user_exemption,
     is_ip_whitelisted,
@@ -25,10 +22,6 @@ from .lookups import (
 from .rate_limit import RateLimitLoggingMiddleware  # noqa: F401  back-compat re-export
 
 logger = logging.getLogger(__name__)
-
-
-def _miss_ttl() -> int:
-    return int(django_settings.NAI_SECURITY_BLOCK_MISS_CACHE_SECONDS)
 
 
 class SecurityMiddleware:
@@ -80,16 +73,10 @@ class SecurityMiddleware:
         request.country_code = country_code
 
         if settings.ip_blocking_enabled and user_exemption != 'ip_block':
-            verdicts = {self._is_ip_blocked(ip_address), blocked_network(ip_address)}
-            verdict = 'hard' if 'hard' in verdicts else 'auto' if 'auto' in verdicts else None
-            if verdict:
-                challenged = verdict == 'auto' and settings.challenge_auto_blocks and challenge.configured()
-                response = (
-                    challenge.challenge(request, ip_address) if challenged else HttpResponseForbidden("Access denied")
-                )
-                if response is not None:
-                    self._log_block(ip_address, 'IP_BLOCK', request, country_code, user_agent)
-                    return response
+            response = ip_block_response(cache, settings, request, ip_address)
+            if response is not None:
+                self._log_block(ip_address, 'IP_BLOCK', request, country_code, user_agent)
+                return response
 
         trap = None if user_exemption else check_honeypot(request, settings, ip_address)
         if trap is not None:
@@ -142,35 +129,6 @@ class SecurityMiddleware:
                     return HttpResponseForbidden("Access denied from your region")
 
         return self.get_response(request)
-
-    def _is_ip_blocked(self, ip_address: str) -> str | bool:
-        """'auto' or 'hard' for an active exact-address block, else False."""
-        cache_key = f"sec_blocked_ip:{ip_address}"
-        cached = cache.get(cache_key)
-        # 2.3.0 workers cache True; re-read it so a rolling upgrade never lets a blocked address through.
-        if cached in (False, 'auto', 'hard'):
-            return cached
-
-        from ..models import BlockedIP
-
-        blocked = BlockedIP.objects.filter(ip_address=ip_address, is_active=True).first()
-        if blocked is None:
-            cache.set(cache_key, False, _miss_ttl())
-            return False
-
-        if blocked.expires_at and timezone.now() > blocked.expires_at:
-            cache.set(cache_key, False, _miss_ttl())
-            return False
-
-        # A cache HIT returns the verdict without re-reading expires_at, so the entry
-        # must not outlive the block it caches.
-        ttl = rule_cache_seconds()
-        if blocked.expires_at:
-            ttl = min(ttl, int((blocked.expires_at - timezone.now()).total_seconds()))
-        verdict = 'auto' if blocked.is_auto_blocked else 'hard'
-        if ttl > 0:
-            cache.set(cache_key, verdict, ttl)
-        return verdict
 
     def _log_block(self, ip_address, action, request, country_code, user_agent, details=''):
         SecurityLog.log_event(
