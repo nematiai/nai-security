@@ -2,17 +2,6 @@
 
 from django.conf import settings
 
-DEFAULT_FINGERPRINT_HEADERS = (
-    "Server",
-    "X-Powered-By",
-    "X-AspNet-Version",
-    "X-AspNetMvc-Version",
-    "X-Runtime",
-    "X-Generator",
-    "X-Drupal-Cache",
-    "X-Varnish",
-)
-
 
 class ResponseHeaderMiddleware:
     """
@@ -24,7 +13,7 @@ class ResponseHeaderMiddleware:
 
     def __init__(self, get_response):
         self.get_response = get_response
-        self.headers = tuple(getattr(settings, "NAI_SECURITY_STRIP_HEADERS", DEFAULT_FINGERPRINT_HEADERS))
+        self.headers = tuple(settings.NAI_SECURITY_STRIP_HEADERS)
 
     def __call__(self, request):
         response = self.get_response(request)

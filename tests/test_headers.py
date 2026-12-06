@@ -2,7 +2,6 @@ from django.http import HttpResponse
 from django.test import RequestFactory, TestCase, override_settings
 
 from nai_security.middleware import ResponseHeaderMiddleware
-from nai_security.middleware.headers import DEFAULT_FINGERPRINT_HEADERS
 
 
 def leaky_view(request):
@@ -21,7 +20,7 @@ class ResponseHeaderMiddlewareTest(TestCase):
     def _response(self, view=leaky_view):
         return ResponseHeaderMiddleware(view)(self.request)
 
-    def test_strips_every_default_header(self):
+    def test_strips_every_listed_header(self):
         response = self._response()
         for header in ('Server', 'X-Powered-By', 'X-Runtime'):
             self.assertNotIn(header, response, header)
@@ -55,7 +54,3 @@ class ResponseHeaderMiddlewareTest(TestCase):
     @override_settings(NAI_SECURITY_STRIP_HEADERS=[])
     def test_empty_list_strips_nothing(self):
         self.assertEqual(self._response()['Server'], 'gunicorn/23.0.0')
-
-    def test_default_list_covers_the_common_fingerprints(self):
-        self.assertIn('Server', DEFAULT_FINGERPRINT_HEADERS)
-        self.assertIn('X-Powered-By', DEFAULT_FINGERPRINT_HEADERS)

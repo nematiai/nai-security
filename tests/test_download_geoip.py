@@ -55,6 +55,12 @@ class DownloadGeoIPTest(TestCase):
             self.assertEqual(handle.read(), PAYLOAD)
         self.assertFalse(os.path.exists(self.staging))
 
+    @override_settings(NAI_SECURITY_GEOIP_DOWNLOAD_TIMEOUT=9)
+    def test_the_download_timeout_is_a_setting(self):
+        with _urlopen() as urlopen, _readable():
+            call_command('download_geoip', output=self.target, sha256=DIGEST)
+        self.assertEqual(urlopen.call_args.kwargs['timeout'], 9)
+
     def test_checksum_mismatch_raises_and_keeps_existing_database(self):
         self._existing_db()
         with _urlopen(), _readable(), self.assertRaises(CommandError):
@@ -78,12 +84,26 @@ class DownloadGeoIPTest(TestCase):
         with open(self.target, 'rb') as handle:
             self.assertEqual(handle.read(), b'previous-database')
 
-    def test_pinned_release_is_not_latest(self):
-        from nai_security.management.commands.download_geoip import Command
+    @override_settings(NAI_SECURITY_GEOIP_RELEASE='2030.01.01', NAI_SECURITY_GEOIP_SHA256=DIGEST)
+    def test_release_and_checksum_come_from_the_settings(self):
+        with _urlopen() as urlopen, _readable():
+            call_command('download_geoip', output=self.target)
+        self.assertIn('/2030.01.01/', urlopen.call_args.args[0])
 
-        url = Command.URL_TEMPLATE.format(release=Command.DEFAULT_RELEASE)
-        self.assertNotIn('latest', url)
-        self.assertEqual(len(Command.DEFAULT_SHA256), 64)
+    @override_settings(NAI_SECURITY_GEOIP_RELEASE='')
+    def test_no_release_refuses(self):
+        with self.assertRaisesMessage(CommandError, 'NAI_SECURITY_GEOIP_RELEASE'):
+            call_command('download_geoip', output=self.target)
+
+    @override_settings(GEOIP_PATH='')
+    def test_no_output_and_no_geoip_path_refuses(self):
+        with self.assertRaisesMessage(CommandError, 'GEOIP_PATH'):
+            call_command('download_geoip', sha256=DIGEST)
+
+    @override_settings(GEOIP_PATH='/nowhere', NAI_SECURITY_MAXMIND_ACCOUNT_ID='1', NAI_SECURITY_MAXMIND_LICENSE_KEY='k')
+    def test_no_asn_output_and_no_asn_path_refuses(self):
+        with self.assertRaisesMessage(CommandError, 'NAI_SECURITY_GEOIP_ASN_PATH'):
+            call_command('download_geoip', edition='ASN')
 
     def test_custom_release_without_checksum_refuses_to_install(self):
         self._existing_db()

@@ -49,6 +49,12 @@ class BreachCountTest(TestCase):
         self.assertTrue(get.call_args.args[0].endswith(f"/range/{DIGEST[:5]}"))
         self.assertEqual(get.call_args.kwargs['headers']['Add-Padding'], 'true')
 
+    @override_settings(NAI_SECURITY_PWNED_TIMEOUT=0.5)
+    def test_the_timeout_is_a_setting(self):
+        with mock.patch('nai_security.pwned.requests.get', return_value=FakeResponse(text='')) as get:
+            pwned.breach_count(DIGEST)
+        self.assertEqual(get.call_args.kwargs['timeout'], 0.5)
+
     def test_api_down_is_unknown_not_clean(self):
         import requests
 

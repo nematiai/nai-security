@@ -11,6 +11,8 @@ from nai_security.models import BlockedIP, BlockedNetwork, SecurityLog
 from tests._middleware_base import SecurityMiddlewareBaseTest, User
 from tests._v240 import FakeResponse, set_security
 
+SITEVERIFY = 'nai_security.signup.captcha.requests.post'
+
 
 class DashboardTest(TestCase):
     def test_superuser_sees_the_dashboard(self):
@@ -55,6 +57,7 @@ class EdgeTest(TestCase):
             self.assertEqual(edge.push_edge_blocks(), {'status': 'success', 'created': 1, 'removed': 1})
         self.assertEqual(post.call_args.kwargs['json']['configuration'], {'target': 'ip', 'value': '6.6.6.6'})
         self.assertTrue(post.call_args.args[0].endswith('/zones/zone/firewall/access_rules/rules'))
+        self.assertEqual(post.call_args.kwargs['timeout'], 15)
         delete.assert_called_once()
         self.assertEqual(BlockedIP.objects.get(ip_address='6.6.6.6').edge_rule_id, 'new')
         self.assertEqual(BlockedIP.objects.get(ip_address='7.7.7.7').edge_rule_id, '')
@@ -74,12 +77,30 @@ class EdgeTest(TestCase):
     def test_a_broker_outage_still_removes_the_rule(self):
         BlockedIP.objects.create(ip_address='6.6.6.6', edge_rule_id='r1')
         with (
-            mock.patch('nai_security.tasks.remove_edge_rule.delay', side_effect=OSError),
+            mock.patch('nai_security.tasks.remove_edge_rule.delay', side_effect=OSError, create=True),
             mock.patch('nai_security.edge.requests.delete', return_value=FakeResponse({})) as delete,
             self.captureOnCommitCallbacks(execute=True),
         ):
             BlockedIP.objects.get().delete()
         delete.assert_called_once()
+
+    @override_settings(NAI_SECURITY_EDGE_BATCH=1)
+    def test_the_batch_size_is_a_setting(self):
+        BlockedIP.objects.create(ip_address='6.6.6.6')
+        BlockedIP.objects.create(ip_address='6.6.6.7')
+        with mock.patch('nai_security.edge.requests.post', return_value=FakeResponse({'result': {'id': 'new'}})):
+            self.assertEqual(edge.push_edge_blocks()['created'], 1)
+
+    @override_settings(NAI_SECURITY_CLOUDFLARE_TIMEOUT=4)
+    def test_the_cloudflare_timeout_is_a_setting(self):
+        BlockedIP.objects.create(ip_address='6.6.6.6')
+        with (
+            mock.patch('nai_security.edge.requests.post', return_value=FakeResponse({'result': {'id': 'r'}})) as post,
+            mock.patch('nai_security.edge.requests.delete', return_value=FakeResponse({})) as delete,
+        ):
+            edge.push_edge_blocks()
+            edge.delete_rule('r')
+        self.assertEqual((post.call_args.kwargs['timeout'], delete.call_args.kwargs['timeout']), (4, 4))
 
     def test_disabled_without_credentials(self):
         with override_settings(NAI_SECURITY_CLOUDFLARE_API_TOKEN=''):
@@ -112,7 +133,7 @@ class ChallengeTest(SecurityMiddlewareBaseTest):
         request.path = request.path_info = '//evil.example/x'
         request.META['REMOTE_ADDR'] = '6.6.6.6'
         request.user = self._make_request().user
-        with mock.patch('nai_security.challenge.requests.post', return_value=FakeResponse({'success': True})):
+        with mock.patch(SITEVERIFY, return_value=FakeResponse({'success': True})):
             response = self.middleware(request)
         self.assertEqual(response['Location'], '/%2Fevil.example/x')
 
@@ -124,7 +145,7 @@ class ChallengeTest(SecurityMiddlewareBaseTest):
         request = self.factory.post('/page', {'nai_challenge': '1', 'cf-turnstile-response': 'tok'})
         request.META['REMOTE_ADDR'] = '6.6.6.6'
         request.user = self._make_request().user
-        with mock.patch('nai_security.challenge.requests.post', return_value=FakeResponse({'success': True})) as post:
+        with mock.patch(SITEVERIFY, return_value=FakeResponse({'success': True})) as post:
             response = self.middleware(request)
         self.assertEqual(response.status_code, 303)
         self.assertEqual(post.call_args.kwargs['data']['remoteip'], '6.6.6.6')
@@ -141,11 +162,11 @@ class ChallengeTest(SecurityMiddlewareBaseTest):
         request = self.factory.post('/page', {'nai_challenge': '1', 'cf-turnstile-response': 'bad'})
         request.META['REMOTE_ADDR'] = '6.6.6.6'
         request.user = self._make_request().user
-        with mock.patch('nai_security.challenge.requests.post', return_value=FakeResponse({'success': False})):
+        with mock.patch(SITEVERIFY, return_value=FakeResponse({'success': False})):
             self.assertEqual(self.middleware(request).status_code, 403)
 
     def test_an_odd_siteverify_answer_fails_closed(self):
-        with mock.patch('nai_security.challenge.requests.post', return_value=FakeResponse(['success'])):
+        with mock.patch(SITEVERIFY, return_value=FakeResponse(['success'])):
             self.assertFalse(challenge.verify('tok', '6.6.6.6'))
 
     def test_a_forged_cookie_is_ignored(self):

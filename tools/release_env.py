@@ -14,7 +14,6 @@ INIT = ROOT / "nai_security" / "__init__.py"
 UPGRADING = ROOT / "wiki" / "Upgrading.md"
 UPGRADING_DIR = ROOT / "wiki" / "upgrading"
 DEP_TESTS = ROOT / "tests" / "test_dependency_imports.py"
-ENV_FILE = ROOT / ".env"
 DIST = ROOT / "dist"
 VENV_PYTHON = ROOT / ".venv" / "bin" / "python"
 VENV_PYTEST = ROOT / ".venv" / "bin" / "pytest"
@@ -29,10 +28,19 @@ def python_bin() -> str:
     return sys.executable
 
 
+def release_env_file() -> Path:
+    """The credentials file the Makefile passes (RELEASE_ENV); a folder means the .env inside it."""
+    if "NAI_RELEASE_ENV_FILE" not in os.environ:
+        raise SystemExit("NAI_RELEASE_ENV_FILE is not set: run the release through make, which passes RELEASE_ENV.")
+    path = ROOT / os.environ["NAI_RELEASE_ENV_FILE"]
+    path = path / ".env" if path.is_dir() else path
+    if not path.is_file():
+        raise SystemExit(f"Release env file not found: {path}")
+    return path
+
+
 def load_dotenv() -> None:
-    if not ENV_FILE.exists():
-        return
-    for line in ENV_FILE.read_text(encoding="utf-8").splitlines():
+    for line in release_env_file().read_text(encoding="utf-8").splitlines():
         line = line.strip()
         if not line or line.startswith("#") or "=" not in line:
             continue
@@ -135,6 +143,31 @@ def assert_publishable(name: str, version: str) -> None:
         raise SystemExit(f"{name} {version} is already on PyPI. Bump the version first: make bump")
     if response.status_code != 404:
         raise SystemExit(f"Could not ask PyPI whether {name} {version} exists: HTTP {response.status_code}")
+
+
+MAINTAINER_ONLY = frozenset({"check", "bump", "publish", "release", "build-pip"})
+
+
+def require_terminal(command: str) -> None:
+    """Versions and uploads are the maintainer's act: refuse a run with no person at an interactive terminal."""
+    if command in MAINTAINER_ONLY and not (sys.stdin.isatty() and sys.stdout.isatty()):
+        raise SystemExit(
+            f"'{command}' runs only from the maintainer's own terminal, never from a script, CI or an agent."
+        )
+
+
+def published_versions(name: str) -> str:
+    """What is already out: the newest PyPI release and git tag, so the next version is chosen knowingly."""
+    import requests
+
+    try:
+        pypi = requests.get(f"https://pypi.org/pypi/{name}/json", timeout=30).json()["info"]["version"]
+    except (requests.RequestException, ValueError, KeyError):
+        pypi = "unknown (PyPI unreachable)"
+    tags = subprocess.run(
+        ["git", "tag", "--sort=-v:refname"], cwd=ROOT, capture_output=True, text=True, check=False
+    ).stdout.split()
+    return f"Latest on PyPI: {pypi}\nLatest git tag: {tags[0] if tags else 'none'}"
 
 
 def prepend_upgrade_notes(new_version: str, notes: str) -> Path:

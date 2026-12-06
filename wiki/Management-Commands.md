@@ -15,20 +15,24 @@ and installs only when the archive matches MaxMind's published SHA-256. MaxMind'
 at least monthly. Without credentials it falls back to the mirror described below and warns that the path is
 deprecated.
 
-It writes to `--output`, else `GEOIP_PATH`, else `<BASE_DIR>/geoip/GeoLite2-Country.mmdb`; a
-directory is resolved to `GeoLite2-Country.mmdb` inside it. The download is staged beside the target
+It writes to `--output`, else `GEOIP_PATH`; `--edition ASN` writes to `--output`, else
+`NAI_SECURITY_GEOIP_ASN_PATH`. With neither set it stops with `CommandError` and installs nothing; there is no
+`BASE_DIR` fallback. A directory is resolved to `GeoLite2-Country.mmdb` inside it. The download is staged beside the target
 and moved into place only after the checksum matches and geoip2 can open it, so a failed run never
 replaces a working database. Running web and Celery workers keep the database they opened, or keep lookups off
 if it was missing, so restart them after each install.
 
 | Flag | Setting | Effect |
 | --- | --- | --- |
-| `--release <tag>` | `NAI_SECURITY_GEOIP_RELEASE` | Release tag to fetch. Defaults to the tag pinned in the command |
-| `--sha256 <digest>` | `NAI_SECURITY_GEOIP_SHA256` | Expected SHA-256 of the downloaded file |
+| `--release <tag>` | `NAI_SECURITY_GEOIP_RELEASE` | Mirror release tag to fetch. With neither set the command stops |
+| `--sha256 <digest>` | `NAI_SECURITY_GEOIP_SHA256` | Expected SHA-256 of the downloaded file. The setting is used only for the release in `NAI_SECURITY_GEOIP_RELEASE` |
 | `--allow-unverified` | — | Install without a checksum, trusting the mirror |
-| `--output <path>` | `GEOIP_PATH` | Where to write the `.mmdb` |
+| `--output <path>` | `GEOIP_PATH` (`NAI_SECURITY_GEOIP_ASN_PATH` for ASN) | Where to write the `.mmdb` |
 
-The pinned default release ships with its digest. **Any other release with no checksum fails**: the
+`--release` and `--sha256` apply to the mirror only; MaxMind downloads are checked against MaxMind's published
+SHA-256. The command has no pinned release of its own: the recommended `.env` sets
+`NAI_SECURITY_GEOIP_RELEASE=2026.09.01` and that release's digest in `NAI_SECURITY_GEOIP_SHA256`. Change both
+together. **A release with no checksum fails**: the
 command raises `CommandError`, installs nothing, and prints the digest it saw so you can re-run with
 `--sha256 <digest>` once you trust those bytes — or with `--allow-unverified`. Country attribution
 drives country blocking and allowlist mode, so an unverified mirror is a real exposure.

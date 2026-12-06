@@ -42,7 +42,7 @@ Validation: attempt expiry cannot be enabled when cooloff is `0`.
 `DynamicAxesHandler` skips axes lockout when:
 
 1. Client IP is in `WhitelistedIP`, or
-2. Login user matches an active `WhitelistedUser` (**any** `exemption_type`)
+2. Login user matches an active `WhitelistedUser` whose `exemption_type` is `lockout` or `all`
 
 Notes:
 

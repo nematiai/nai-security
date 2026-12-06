@@ -5,12 +5,13 @@ import time
 import uuid
 
 from django.conf import settings
-from django.db.models import Q
 from django.utils import timezone
+
+from .utils import unexpired
 
 
 def ipv6_prefix() -> int:
-    return int(getattr(settings, 'NAI_SECURITY_IPV6_PREFIX', 64))
+    return int(settings.NAI_SECURITY_IPV6_PREFIX)
 
 
 def ip_group(ip_address: str) -> str:
@@ -67,7 +68,6 @@ class NetworkIndex:
 
 
 _memo: dict[str, tuple] = {}
-INDEX_MAX_AGE = 300
 
 
 def bump_index(name: str) -> None:
@@ -78,13 +78,15 @@ def bump_index(name: str) -> None:
 
 
 def cached_index(name: str, loader) -> NetworkIndex:
-    """A per-process index, rebuilt when a writer bumps it, an entry expires, or after INDEX_MAX_AGE."""
+    """A per-process index, rebuilt when a writer bumps it, an entry expires,
+    or after NAI_SECURITY_NETWORK_INDEX_MAX_AGE seconds."""
     from .cache import cache
 
     stamp = cache.get(f"sec_index:{name}")
     entry = _memo.get(name)
     now = time.monotonic()
-    if entry and entry[0] == stamp and now - entry[1] < INDEX_MAX_AGE:
+    max_age = int(settings.NAI_SECURITY_NETWORK_INDEX_MAX_AGE)
+    if entry and entry[0] == stamp and now - entry[1] < max_age:
         index = entry[2]
         if index.valid_until is None or timezone.now() < index.valid_until:
             return index
@@ -98,8 +100,7 @@ def _live_networks():
 
     row = SecuritySettings.get_settings()
     off = [source for source, on in (('spamhaus', row.sync_spamhaus_drop), ('tor', row.sync_tor_exits)) if not on]
-    live = Q(expires_at__isnull=True) | Q(expires_at__gt=timezone.now())
-    rows = BlockedNetwork.objects.filter(live, is_active=True).exclude(source__in=off)
+    rows = BlockedNetwork.objects.filter(unexpired(), is_active=True).exclude(source__in=off)
     for cidr, auto, expires_at in rows.values_list('cidr', 'is_auto_blocked', 'expires_at'):
         yield cidr, 'auto' if auto else 'hard', expires_at
 

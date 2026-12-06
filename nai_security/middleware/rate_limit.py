@@ -5,12 +5,14 @@ import time
 
 from django.http import HttpResponse
 
-from ..cache import cache, hit
-from ..models import SecurityLog
+from ..block_counts import RULE_KEY, increment_block_count
+from ..cache import hit
+from ..models import RateLimitRule, SecurityLog
 from ..networks import ip_group
 from ..paths import _normalize, exempt_path_matcher
 from ..utils import get_client_ip, is_local_request
-from .lookups import get_user_exemption, increment_block_count, is_ip_whitelisted
+from ..windows import sliding, window_key
+from .lookups import get_user_exemption, is_ip_whitelisted
 
 logger = logging.getLogger(__name__)
 
@@ -34,27 +36,18 @@ def retry_after(rule, key: str) -> int:
     """Seconds until key may retry; 0 while under the limit, and 0 when the cache is down,
     because a perimeter that 500s every request is worse than one that stops counting."""
     now = time.time()
-    window = int(now // rule.period)
     base = f"sec_rl:{rule.pk}:{key}"
-    count: float = hit(f"{base}:{window}", rule.period * 2 if rule.sliding else rule.period)
+    count: float = hit(window_key(base, rule.period, now), rule.period * 2 if rule.sliding else rule.period)
     if count and rule.sliding:
-        count += (cache.get(f"{base}:{window - 1}") or 0) * (1 - (now % rule.period) / rule.period)
+        count = sliding(base, rule.period, count, now)
     if count <= rule.limit:
         return 0
     return max(1, math.ceil(rule.period - now % rule.period))
 
 
 class RateLimitLoggingMiddleware:
-    """
-    Enforces the admin's RateLimitRule rows and logs rate limit events.
-
-    RateLimitRule is a path-prefix limit checked here, before the view runs.
-    django-ratelimit keeps its per-view decorators: a request denied here never
-    reaches them, so exactly one of the two counts any given request.
-    Respects 'rate_limit' and 'all' user exemptions from WhitelistedUser.
-
-    MUST be placed AFTER django.contrib.auth.middleware.AuthenticationMiddleware.
-    """
+    """Enforces RateLimitRule path prefixes before the view (a denied request never reaches django-ratelimit's
+    decorators, so one of the two counts it) and logs limits. MUST come after AuthenticationMiddleware."""
 
     def __init__(self, get_response):
         self.get_response = get_response
@@ -72,8 +65,6 @@ class RateLimitLoggingMiddleware:
         return self._log_if_limited(request, self.get_response(request))
 
     def _matching_rule(self, request):
-        from ..models import RateLimitRule
-
         rules = RateLimitRule.active_rules()
         if not rules:
             return None
@@ -95,9 +86,7 @@ class RateLimitLoggingMiddleware:
         return get_user_exemption(user.pk) in RATE_LIMIT_EXEMPTIONS
 
     def _deny(self, rule, request, ip_address: str, wait: int):
-        from ..models import RateLimitRule
-
-        increment_block_count(RateLimitRule, rule.pk, f"sec_rl_blocks:{rule.pk}")
+        increment_block_count(RateLimitRule, rule.pk, RULE_KEY.format(rule.pk))
         self._log(request, ip_address)
         response = HttpResponse("Rate limit exceeded", status=429)
         response['Retry-After'] = str(wait)

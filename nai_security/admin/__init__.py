@@ -4,6 +4,7 @@ from .allowlists import (
     WhitelistedIPAdmin,
     WhitelistedUserAdmin,
 )
+from .automated_actions import AutomatedActionAdmin
 from .base import AXES_INSTALLED, IMPORT_EXPORT_BASES, ModelAdmin, axes_reset, resources
 from .blocklists import (
     BlockedCountryAdmin,
@@ -22,6 +23,7 @@ __all__ = [
     'AXES_INSTALLED',
     'IMPORT_EXPORT_BASES',
     'AllowedCountryAdmin',
+    'AutomatedActionAdmin',
     'BlockedCountryAdmin',
     'BlockedDomainAdmin',
     'BlockedDomainResource',

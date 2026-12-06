@@ -6,7 +6,8 @@ Celery is optional. Install it with:
 pip install "nai-security[celery]"
 ```
 
-That pulls `celery>=5.6.0,<6`. Without Celery, task callables are no-ops / unused. `[all]` does not include Celery.
+That pulls `celery>=5.6.0,<6`. `[all]` does not include Celery. Without Celery the task functions stay plain
+functions that nothing schedules, and alerts are sent inline instead of queued.
 
 Suggested beat schedule:
 
@@ -42,6 +43,18 @@ CELERY_BEAT_SCHEDULE = {
         "task": "security.push_edge_blocks",
         "schedule": crontab(minute="*/5"),
     },
+    "security-flush-block-counts": {
+        "task": "security.flush_block_counts",
+        "schedule": crontab(minute="*/15"),
+    },
+    "security-expire-unverified": {  # only with unverified_expiry_enabled
+        "task": "security.expire_unverified_accounts",
+        "schedule": crontab(minute=10),
+    },
+    "security-sweep-account-risk": {  # only with auto_response_enabled
+        "task": "security.sweep_account_risk",
+        "schedule": crontab(minute="*/15"),
+    },
 }
 ```
 
@@ -58,5 +71,8 @@ CELERY_BEAT_SCHEDULE = {
 | `security.send_security_alert` | Deliver one alert by email / Telegram; queued by the package, not scheduled |
 | `security.remove_edge_rule` | Delete the Cloudflare rule of a deleted block; queued by the package, not scheduled |
 | `security.generate_security_report` | Last-24-hour summary (same numbers as the admin dashboard) |
+| `security.flush_block_counts` | Persist buffered `BlockedUserAgent` / `RateLimitRule` block counts; returns `{'flushed': n}` |
+| `security.expire_unverified_accounts` | Deactivate accounts never verified within `unverified_expiry_hours` (dry-run aware, never deletes); returns a status, see [[Automated-Account-Response]] |
+| `security.sweep_account_risk` | Re-score accounts that signed up within `risk_sweep_days`; alert or lock per the thresholds; returns `{'status': 'success', 'scanned': n, 'acted': n}`, or `disabled` / `no-is_active` / `no-date_joined` |
 
 Tune thresholds in **SecuritySettings** before enabling aggressive auto-block.

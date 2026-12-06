@@ -1,4 +1,4 @@
-from django.test import RequestFactory, SimpleTestCase
+from django.test import RequestFactory, SimpleTestCase, override_settings
 
 from nai_security.signatures import match_signature, scan_request
 
@@ -49,8 +49,12 @@ class MatchSignatureTest(SimpleTestCase):
         self.assertEqual(match_signature("id=1/**/UNION/**/SELECT/**/pass"), 'SQLI_UNION')
 
     def test_scanning_is_byte_capped(self):
-        # The payload sits past MAX_SCAN_BYTES, so it must not be reached.
+        # The payload sits past NAI_SECURITY_SIGNATURE_MAX_BYTES, so it must not be reached.
         self.assertIsNone(match_signature("a" * 5000 + " UNION SELECT x"))
+
+    @override_settings(NAI_SECURITY_SIGNATURE_MAX_BYTES=8192)
+    def test_the_scan_cap_is_a_setting(self):
+        self.assertEqual(match_signature("a" * 5000 + " UNION SELECT x"), 'SQLI_UNION')
 
 
 class ScanRequestTest(SimpleTestCase):

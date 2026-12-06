@@ -1,11 +1,12 @@
-import importlib
-import sys
+import re
 from datetime import timedelta
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
-from django.test import TestCase
+from django.db import connection
+from django.test import TestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from nai_security.models import BlockedIP, LoginHistory, SecurityLog, SecuritySettings
@@ -22,7 +23,7 @@ AUTO_BLOCKER = 'nai_security.services.AutoBlocker'
 
 
 class ShimTest(TestCase):
-    """Celery is an optional extra; without it tasks.py installs a pass-through decorator."""
+    """Celery is an optional extra; without it nai_security/_celery.py installs a pass-through decorator."""
 
     def test_bare_decorator_returns_the_function(self):
         def job():
@@ -35,16 +36,6 @@ class ShimTest(TestCase):
             return 'ran'
 
         self.assertIs(passthrough_task(name='security.x')(job), job)
-
-    def test_shared_task_falls_back_without_celery(self):
-        from nai_security import tasks
-
-        original = dict(vars(tasks))
-        with patch.dict(sys.modules, {'celery': None}):
-            self.assertIs(importlib.reload(tasks).shared_task, tasks.passthrough_task)
-        # A second reload would re-register every task name with Celery under a new callable.
-        vars(tasks).clear()
-        vars(tasks).update(original)
 
 
 class ProcessAutoBlocksTest(TestCase):
@@ -97,6 +88,14 @@ class CleanupSecurityLogsTest(TestCase):
             self._aged_log(200)
         self.assertEqual(cleanup_security_logs(batch_size=2)['deleted'], 5)
         self.assertEqual(SecurityLog.objects.count(), 0)
+
+    @override_settings(NAI_SECURITY_LOG_CLEANUP_BATCH=2)
+    def test_the_batch_size_is_a_setting(self):
+        for _ in range(5):
+            self._aged_log(200)
+        with CaptureQueriesContext(connection) as queries:
+            self.assertEqual(cleanup_security_logs()['deleted'], 5)
+        self.assertEqual(sum(bool(re.search(r'LIMIT 2\b', q['sql'])) for q in queries), 3)
 
     def test_swallows_failure_and_reports_it(self):
         with patch('nai_security.models.SecurityLog.objects') as objects:

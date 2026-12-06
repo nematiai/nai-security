@@ -129,7 +129,8 @@ class RateLimitRuleEnforcementTest(TestCase):
         rule = self._rule()
         self.middleware(self._get())
         self.middleware(self._get())
-        self.assertEqual(cache.get(f"sec_rl_blocks:{rule.pk}"), 1)
+        rule.refresh_from_db()
+        self.assertEqual(rule.block_count + (cache.get(f"sec_rl_blocks:{rule.pk}") or 0), 1)
 
     def test_an_unparseable_rate_is_ignored_not_enforced(self):
         self._rule(rate='bogus')

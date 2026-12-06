@@ -1,10 +1,8 @@
-"""Cloudflare Turnstile in place of a 403 for auto-blocked visitors: a person on a shared or
-reassigned address gets through, a bot does not. The pass is a signed cookie bound to the
-visitor's IP group, so it cannot be carried to another address."""
+"""Cloudflare Turnstile in place of a 403 for auto-blocked visitors: a person on a shared address gets through,
+a bot does not. The pass is a signed cookie bound to the visitor's IP group, so it cannot travel to another."""
 
 import logging
 
-import requests
 from django.conf import settings
 from django.core import signing
 from django.http import HttpResponse, HttpResponseRedirect
@@ -16,7 +14,6 @@ from .networks import ip_group
 
 logger = logging.getLogger(__name__)
 
-SITEVERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
 COOKIE = 'nai_challenge'
 SALT = 'nai_security.challenge'
 PAGE = (
@@ -28,8 +25,7 @@ PAGE = (
 
 
 def _keys() -> tuple[str, str]:
-    site = getattr(settings, 'NAI_SECURITY_TURNSTILE_SITE_KEY', '')
-    return site, getattr(settings, 'NAI_SECURITY_TURNSTILE_SECRET_KEY', '')
+    return settings.NAI_SECURITY_TURNSTILE_SITE_KEY, settings.NAI_SECURITY_TURNSTILE_SECRET_KEY
 
 
 def configured() -> bool:
@@ -37,7 +33,7 @@ def configured() -> bool:
 
 
 def _max_age() -> int:
-    return int(getattr(settings, 'NAI_SECURITY_CHALLENGE_PASS_MINUTES', 60)) * 60
+    return int(settings.NAI_SECURITY_CHALLENGE_PASS_MINUTES) * 60
 
 
 def has_pass(request, ip_address: str) -> bool:
@@ -48,14 +44,12 @@ def has_pass(request, ip_address: str) -> bool:
 
 
 def verify(token: str, ip_address: str) -> bool:
-    try:
-        response = requests.post(
-            SITEVERIFY_URL, data={'secret': _keys()[1], 'response': token, 'remoteip': ip_address}, timeout=10
-        )
-        return response.json().get('success') is True
-    except (requests.RequestException, ValueError, AttributeError):
-        logger.warning("Turnstile siteverify unreachable; challenge not passed")
-        return False
+    from .signup.captcha import MAX_TOKEN, TurnstileProvider
+
+    result = TurnstileProvider().verify(token[:MAX_TOKEN], ip_address)
+    if result.unavailable:
+        logger.warning("Turnstile siteverify unavailable (%s); challenge not passed", ','.join(result.error_codes))
+    return result.success
 
 
 def challenge(request, ip_address: str):
@@ -64,7 +58,7 @@ def challenge(request, ip_address: str):
         return None
     if request.method == 'POST' and request.POST.get('nai_challenge'):
         token = request.POST.get('cf-turnstile-response', '')
-        if token and verify(token[:2048], ip_address):
+        if token and verify(token, ip_address):
             SecurityLog.log_event(ip_address=ip_address, action='CHALLENGE_PASSED', path=request.path)
             response = HttpResponseRedirect(escape_leading_slashes(request.get_full_path()))
             response.status_code = 303

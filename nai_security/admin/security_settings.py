@@ -2,6 +2,8 @@ from django.contrib import admin
 
 from ..models import SecuritySettings
 from .base import ModelAdmin
+from .circuit_breaker import reset_circuit_breaker
+from .signup_fieldsets import RESPONSE_FIELDSETS, SIGNUP_FIELDSETS
 
 
 @admin.register(SecuritySettings)
@@ -15,7 +17,7 @@ class SecuritySettingsAdmin(ModelAdmin):
         "updated_at",
     ]
 
-    fieldsets = (
+    fieldsets: tuple = (
         (
             "Feature Toggles",
             {
@@ -143,6 +145,10 @@ class SecuritySettingsAdmin(ModelAdmin):
             },
         ),
     )
+
+    fieldsets += SIGNUP_FIELDSETS + RESPONSE_FIELDSETS
+    readonly_fields = ['auto_response_tripped', 'auto_response_tripped_at']
+    actions = [reset_circuit_breaker]
 
     def has_add_permission(self, request):
         return not SecuritySettings.objects.exists()

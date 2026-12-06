@@ -66,9 +66,9 @@ class MldsaSigner:
 
 
 def get_signer():
-    if seed := getattr(settings, "NAI_SECURITY_LOG_MLDSA_SEED", ""):
+    if seed := settings.NAI_SECURITY_LOG_MLDSA_SEED:
         return MldsaSigner(seed_hex=seed)
-    if key := getattr(settings, "NAI_SECURITY_LOG_SIGNING_KEY", ""):
+    if key := settings.NAI_SECURITY_LOG_SIGNING_KEY:
         return HmacSigner(key)
     raise ImproperlyConfigured(
         "Set NAI_SECURITY_LOG_MLDSA_SEED (ML-DSA-65, needs the pq extra) or NAI_SECURITY_LOG_SIGNING_KEY "
@@ -80,8 +80,8 @@ def get_verifiers(public_key_hex: str = "") -> dict:
     if public_key_hex:  # an auditor pinning the public key must not accept seals an HMAC key could forge
         return {MldsaSigner.algorithm: MldsaSigner(public_key_hex=public_key_hex)}
     verifiers: dict = {}
-    if key := getattr(settings, "NAI_SECURITY_LOG_SIGNING_KEY", ""):
+    if key := settings.NAI_SECURITY_LOG_SIGNING_KEY:
         verifiers[HmacSigner.algorithm] = HmacSigner(key)
-    if seed := getattr(settings, "NAI_SECURITY_LOG_MLDSA_SEED", ""):
+    if seed := settings.NAI_SECURITY_LOG_MLDSA_SEED:
         verifiers[MldsaSigner.algorithm] = MldsaSigner(seed_hex=seed)
     return verifiers

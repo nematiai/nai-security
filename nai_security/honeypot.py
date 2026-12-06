@@ -19,7 +19,7 @@ FORM_TYPES = ('application/x-www-form-urlencoded', 'multipart/form-data')
 
 
 def field_name() -> str:
-    return getattr(django_settings, 'NAI_SECURITY_HONEYPOT_FIELD', 'nai_hp')
+    return django_settings.NAI_SECURITY_HONEYPOT_FIELD
 
 
 def prefixes(lines: str) -> list[str]:

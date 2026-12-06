@@ -1,7 +1,7 @@
 # nai-security release automation
 #
-#   make check     Verify .env PYPI_TOKEN against PyPI API (runs first)
-#   make release   Interactive full release (API check first, then prompts)
+#   make check     Verify PYPI_TOKEN (from ../env/pip) against the PyPI API
+#   make release   Syncs .venv, asks the version, then publishes to PyPI with ../env/pip
 #   make bump      Interactive version bump only
 #   make test      Run pytest
 #   make test-floors  Run pytest on Python 3.11 at the lowest declared versions
@@ -12,15 +12,19 @@
 #   make wiki      Publish wiki/*.md to GitHub Wiki
 #   make docs      Build GitHub Pages site locally (MkDocs)
 
+# PyPI credentials (PYPI_TOKEN) for check/publish/release/build-pip; a folder means the .env inside it.
+export NAI_RELEASE_ENV_FILE := ../env/pip
+
 PYTHON ?= .venv/bin/python
 PYTEST ?= .venv/bin/pytest
 
-.PHONY: help check release test test-floors build build-pip publish version bump wiki docs docs-serve ensure-venv
+.PHONY: help sync check release test test-floors build build-pip publish version bump wiki docs docs-serve ensure-venv
 
 help:
 	@echo "Targets:"
-	@echo "  make check     Verify PYPI_TOKEN in .env against PyPI API"
-	@echo "  make release   Interactive release (API check first, then version prompts)"
+	@echo "  make check     Verify PYPI_TOKEN from $(NAI_RELEASE_ENV_FILE) against the PyPI API"
+	@echo "  make sync      Create or update .venv from uv.lock (uv sync --all-extras --frozen)"
+	@echo "  make release   Sync .venv, then interactive release: version prompt, tests, build, git tag/push, PyPI upload"
 	@echo "  make bump      Interactive version bump only"
 	@echo "  make test      Run full pytest suite"
 	@echo "  make test-floors  Run pytest on Python 3.11 at the lowest declared versions"
@@ -30,6 +34,9 @@ help:
 	@echo "  make wiki      Publish wiki/*.md pages to GitHub Wiki"
 	@echo "  make docs      Prepare wiki + build MkDocs site/ locally"
 	@echo "  make version   Print current version"
+
+sync:
+	uv sync --all-extras --frozen
 
 ensure-venv:
 	@if [ ! -x "$(PYTHON)" ]; then \
@@ -49,27 +56,27 @@ bump: ensure-venv
 
 test: ensure-venv
 	PYTHONPATH=. $(PYTEST) -q
+	PYTHONPATH=. $(PYTEST) -q --ds=tests.allauth.settings tests/allauth
 
 test-floors:
 	uv venv -q --python 3.11 .venv-floors
-	uv pip install -q --python .venv-floors/bin/python --resolution lowest-direct -e '.[all,celery,dev,pq]'
+	uv pip install -q --python .venv-floors/bin/python --resolution lowest-direct -e '.[all,celery,dev,pq,dns,psl]'
 	PYTHONPATH=. .venv-floors/bin/pytest -q
+	PYTHONPATH=. .venv-floors/bin/pytest -q --ds=tests.allauth.settings tests/allauth
 
 build: ensure-venv
 	@$(PYTHON) tools/release.py build
 
 # Refuses a dirty tree or a version already on PyPI before any network upload.
-build-pip:
-	uv sync -q --all-extras --frozen
+build-pip: sync
 	@$(PYTHON) tools/release.py build-pip
 
 # Always verify API token before upload.
 publish: check
 	@$(PYTHON) tools/release.py publish
 
-# Release flow verifies token first inside tools/release.py when PyPI upload is selected.
-# Still run make check up front so bad tokens fail before interactive prompts.
-release: check
+# Syncs .venv from uv.lock first, then checks the token before any prompt.
+release: sync check
 	@$(PYTHON) tools/release.py release
 
 wiki: ensure-venv

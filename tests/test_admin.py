@@ -2,11 +2,13 @@ import os
 import subprocess
 import sys
 
+from django.conf import settings
 from django.contrib import admin as dj_admin
 from django.contrib.admin.sites import site
 from django.contrib.auth import get_user_model
 from django.test import Client, RequestFactory, TestCase
 
+from nai_security.conf import SPEC
 from nai_security.models import SecurityLog, SecurityLogSeal, SecuritySettings, WhitelistedUser
 
 User = get_user_model()
@@ -125,6 +127,7 @@ class BareInstallTest(TestCase):
     """`pip install nai-security` with no extras must still boot Django."""
 
     def _import_admin_without(self, *blocked):
+        required = {name: getattr(settings, name) for name in SPEC}
         code = (
             "import sys\n"
             f"BLOCKED = {blocked!r}\n"
@@ -141,6 +144,7 @@ class BareInstallTest(TestCase):
             "                    'django.contrib.messages','nai_security'],\n"
             "    DATABASES={'default':{'ENGINE':'django.db.backends.sqlite3','NAME':':memory:'}},\n"
             "    USE_TZ=True,\n"
+            f"    **{required!r},\n"
             ")\n"
             "import django; django.setup()\n"
             "import nai_security.admin\n"

@@ -51,6 +51,8 @@ nav:
   - Installation: Installation.md
   - Configuration: Configuration.md
   - Admin Guide: Admin-Guide.md
+  - Signup Protection: Signup-Protection.md
+  - Automated Account Response: Automated-Account-Response.md
   - Axes Integration: Axes-Integration.md
   - Whitelisting: Whitelisting.md
   - Management Commands: Management-Commands.md

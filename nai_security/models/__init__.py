@@ -1,4 +1,5 @@
 from .allowed_country import AllowedCountry
+from .automated_action import AutomatedAction
 from .blocked_country import BlockedCountry
 from .blocked_domain import BlockedDomain
 from .blocked_email import BlockedEmail
@@ -15,6 +16,7 @@ from .whitelisted_user import WhitelistedUser
 
 __all__ = [
     'AllowedCountry',
+    'AutomatedAction',
     'BlockedCountry',
     'BlockedDomain',
     'BlockedEmail',

@@ -14,9 +14,7 @@ from .cache import hit
 from .models import SecurityLog
 from .networks import ip_group
 from .utils import get_client_ip
-
-MAX_REPORT_BYTES = 64 * 1024
-MAX_REPORTS_PER_POST = 20
+from .windows import window_key
 
 
 def _violations(payload):
@@ -26,7 +24,8 @@ def _violations(payload):
         yield (body.get('effective-directive') or body.get('violated-directive'), body.get('blocked-uri'),
                body.get('document-uri'), body.get('source-file'), body.get('line-number'))  # fmt: skip
     elif isinstance(payload, list):
-        for item in payload[:MAX_REPORTS_PER_POST]:
+        per_post = int(settings.NAI_SECURITY_CSP_REPORTS_PER_POST)
+        for item in payload[:per_post]:
             body = item.get('body') if isinstance(item, dict) and item.get('type') == 'csp-violation' else None
             if isinstance(body, dict):
                 yield (body.get('effectiveDirective'), body.get('blockedURL'), body.get('documentURL'),
@@ -40,14 +39,15 @@ def csp_report(request):
     length = request.META.get('CONTENT_LENGTH') or '0'
     if not length.isdigit():
         return HttpResponse(status=400)
-    if int(length) > MAX_REPORT_BYTES:
+    limit = int(settings.NAI_SECURITY_CSP_REPORT_MAX_BYTES)
+    if int(length) > limit:
         return HttpResponse(status=413)
     ip_address = get_client_ip(request)
-    cap = int(getattr(settings, 'NAI_SECURITY_CSP_REPORTS_PER_HOUR', 100))
-    if hit(f"sec_csp:{ip_group(ip_address)}:{int(time.time() // 3600)}", 3600) > cap:
+    cap = int(settings.NAI_SECURITY_CSP_REPORTS_PER_HOUR)
+    if hit(window_key(f"sec_csp:{ip_group(ip_address)}", 3600, time.time()), 3600) > cap:
         return HttpResponse(status=429)
     try:
-        payload = json.loads(request.body[:MAX_REPORT_BYTES])
+        payload = json.loads(request.body[:limit])
     except ValueError:
         return HttpResponse(status=400)
     for directive, blocked, document, source, line in _violations(payload):
@@ -71,7 +71,7 @@ def _render(value) -> str:
 @require_GET
 def security_txt(request):
     """NAI_SECURITY_SECURITY_TXT as a dict of RFC 9116 fields; a list value repeats the field."""
-    fields = getattr(settings, 'NAI_SECURITY_SECURITY_TXT', None)
+    fields = settings.NAI_SECURITY_SECURITY_TXT
     if not fields:
         return HttpResponseNotFound()
     lines = [

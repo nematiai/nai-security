@@ -1,22 +1,24 @@
 import logging
 
+from django.conf import settings as django_settings
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
 from ..cache import cache
 from .security_settings_ext import SecuritySettingsV24
+from .security_settings_response import SecuritySettingsResponse
+from .security_settings_signup import SecuritySettingsSignup
 
 logger = logging.getLogger(__name__)
 
 
-class SecuritySettings(SecuritySettingsV24):
+class SecuritySettings(SecuritySettingsResponse, SecuritySettingsSignup, SecuritySettingsV24):
     """
     Global security settings (singleton model).
     Configurable thresholds for automation.
     """
 
-    # Auto-blocking thresholds
     auto_block_ip_threshold = models.PositiveIntegerField(
         default=10, help_text="Block IP after this many security events in the time window"
     )
@@ -42,7 +44,6 @@ class SecuritySettings(SecuritySettingsV24):
         help_text="Time window (minutes) for the username spray count",
     )
 
-    # Login attempt limits (django-axes)
     max_login_attempts = models.PositiveIntegerField(
         default=5,
         validators=[MinValueValidator(1), MaxValueValidator(100)],
@@ -67,31 +68,26 @@ class SecuritySettings(SecuritySettingsV24):
         default=False, help_text="Auto-block countries (requires manual review)"
     )
 
-    # Login anomaly detection
     alert_on_new_country = models.BooleanField(default=True, help_text="Flag login as suspicious when from new country")
     alert_on_new_ip = models.BooleanField(default=False, help_text="Flag login as suspicious when from new IP")
     max_countries_per_day = models.PositiveIntegerField(
         default=3, help_text="Flag as suspicious if user logs in from more countries in a day"
     )
 
-    # Sync settings
     sync_disposable_domains = models.BooleanField(default=True, help_text="Auto-sync disposable email domain list")
     sync_bad_bots = models.BooleanField(default=True, help_text="Auto-sync bad bot user agent list")
     last_sync_at = models.DateTimeField(null=True, blank=True)
 
-    # Log retention
     log_retention_days = models.PositiveIntegerField(
         default=90, help_text="Delete security log rows older than this many days (0 = keep forever)"
     )
 
-    # Notifications
     notify_on_auto_block = models.BooleanField(
         default=True, help_text="Send notification when IP/country is auto-blocked"
     )
     notification_email = models.EmailField(blank=True, help_text="Email for security notifications")
     telegram_notifications = models.BooleanField(default=False, help_text="Send Telegram notifications")
 
-    # Feature toggles
     country_blocking_enabled = models.BooleanField(default=True)
     country_whitelist_mode = models.BooleanField(
         default=False, help_text="If enabled, only allowed countries can access"
@@ -134,11 +130,12 @@ class SecuritySettings(SecuritySettingsV24):
         errors = {}
         if self.axes_attempt_expiry_enabled and self.axes_cooloff_minutes == 0:
             errors['axes_attempt_expiry_enabled'] = "Attempt expiry requires cooloff time > 0 minutes."
+        if self.risk_lock_score < self.risk_alert_score:
+            errors['risk_lock_score'] = "The lock score cannot be below the alert score."
         if errors:
             raise ValidationError(errors)
 
     def save(self, *args, **kwargs):
-        # Ensure only one instance exists (singleton)
         self.pk = 1
         super().save(*args, **kwargs)
         cache.delete('security_settings')
@@ -175,7 +172,8 @@ class SecuritySettings(SecuritySettingsV24):
 
         settings = cls.objects.filter(pk=1).first() or cls(pk=1)
         try:
-            cache.set('security_settings', settings, 300)  # Cache 5 minutes
+            ttl = int(django_settings.NAI_SECURITY_SETTINGS_CACHE_SECONDS)
+            cache.set('security_settings', settings, ttl)
         except Exception:
             logger.warning("security_settings cache write failed", exc_info=True)
         return settings

@@ -1,15 +1,15 @@
 import re
 from functools import cached_property
 
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models.signals import post_delete
 from django.dispatch import receiver
 
-from ..cache import cache
+from ..cache import cache, rule_cache_seconds
 
 UA_PATTERN_CACHE_KEY = "sec_ua_patterns"
-MAX_REGEX_UA_LENGTH = 512
 _QUANTIFIERS = ('*', '+', '?', '{')
 
 
@@ -117,7 +117,7 @@ class BlockedUserAgent(models.Model):
             return self.pattern_lower in ua_lower
         elif self.block_type == 'regex':
             try:
-                ua = user_agent[:MAX_REGEX_UA_LENGTH]
+                ua = user_agent[: int(settings.NAI_SECURITY_UA_REGEX_MAX_LENGTH)]
                 return bool(re.search(self.pattern, ua, re.IGNORECASE))
             except re.error:
                 return False
@@ -132,7 +132,7 @@ class BlockedUserAgent(models.Model):
         patterns = cache.get(UA_PATTERN_CACHE_KEY)
         if patterns is None:
             patterns = list(cls.objects.filter(is_active=True))
-            cache.set(UA_PATTERN_CACHE_KEY, patterns, 300)
+            cache.set(UA_PATTERN_CACHE_KEY, patterns, rule_cache_seconds())
 
         ua_lower = user_agent.lower()
         for pattern in patterns:

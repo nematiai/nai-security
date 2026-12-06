@@ -1,5 +1,9 @@
 import pytest
+from django.conf import settings
 from django.core.cache import cache
+
+# django-allauth is not a dependency: run tests/allauth with `pytest --ds=tests.allauth.settings tests/allauth`.
+collect_ignore = [] if 'allauth.account' in settings.INSTALLED_APPS else ['allauth']
 
 
 def pytest_collection_modifyitems(items):

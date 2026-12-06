@@ -8,7 +8,7 @@ someone else's traffic false-positives on yours.
 import re
 from urllib.parse import unquote_plus
 
-MAX_SCAN_BYTES = 4096
+from django.conf import settings
 
 FORM_CONTENT_TYPES = (
     'application/x-www-form-urlencoded',
@@ -53,7 +53,7 @@ def _variants(value: str):
     sqlmap's tamper scripts hide a payload behind encoding or an inline comment,
     so matching only the literal query string misses every obfuscated one.
     """
-    raw = value[:MAX_SCAN_BYTES]
+    raw = value[: int(settings.NAI_SECURITY_SIGNATURE_MAX_BYTES)]
     seen = set()
     current = raw
     for _ in range(3):

@@ -1,15 +1,15 @@
 import logging
 
+from django.conf import settings as django_settings
 from django.db import DatabaseError
 from django.http import HttpResponse, HttpResponseForbidden
 from django.utils import timezone
 
 from .. import challenge
-from ..cache import cache
+from ..cache import cache, rule_cache_seconds
 from ..honeypot import check_honeypot
 from ..models import SecurityLog, SecuritySettings
 from ..networks import blocked_network
-from ..paths import DEFAULT_EXEMPT_PATHS as _DEFAULT_EXEMPT_PATHS
 from ..paths import exempt_path_matcher, is_dangerous_path
 from ..services.auto_blocker import AutoBlocker
 from ..signatures import scan_request
@@ -26,8 +26,9 @@ from .rate_limit import RateLimitLoggingMiddleware  # noqa: F401  back-compat re
 
 logger = logging.getLogger(__name__)
 
-BLOCK_CACHE_TTL = 300
-BLOCK_MISS_CACHE_TTL = 30  # a miss must expire fast: a new block was invisible for 5 min
+
+def _miss_ttl() -> int:
+    return int(django_settings.NAI_SECURITY_BLOCK_MISS_CACHE_SECONDS)
 
 
 class SecurityMiddleware:
@@ -39,11 +40,9 @@ class SecurityMiddleware:
     in MIDDLEWARE settings. Raises ImproperlyConfigured on startup if misordered.
     """
 
-    DEFAULT_EXEMPT_PATHS = _DEFAULT_EXEMPT_PATHS
-
     def __init__(self, get_response):
         self.get_response = get_response
-        self._is_exempt = exempt_path_matcher(self.DEFAULT_EXEMPT_PATHS)
+        self._is_exempt = exempt_path_matcher()
         validate_middleware_order(type(self))
 
     def __call__(self, request):
@@ -156,16 +155,16 @@ class SecurityMiddleware:
 
         blocked = BlockedIP.objects.filter(ip_address=ip_address, is_active=True).first()
         if blocked is None:
-            cache.set(cache_key, False, BLOCK_MISS_CACHE_TTL)
+            cache.set(cache_key, False, _miss_ttl())
             return False
 
         if blocked.expires_at and timezone.now() > blocked.expires_at:
-            cache.set(cache_key, False, BLOCK_MISS_CACHE_TTL)
+            cache.set(cache_key, False, _miss_ttl())
             return False
 
         # A cache HIT returns the verdict without re-reading expires_at, so the entry
         # must not outlive the block it caches.
-        ttl = BLOCK_CACHE_TTL
+        ttl = rule_cache_seconds()
         if blocked.expires_at:
             ttl = min(ttl, int((blocked.expires_at - timezone.now()).total_seconds()))
         verdict = 'auto' if blocked.is_auto_blocked else 'hard'

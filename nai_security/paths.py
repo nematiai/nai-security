@@ -6,8 +6,6 @@ import re
 from django.conf import settings as django_settings
 from django.core.exceptions import ImproperlyConfigured
 
-DEFAULT_EXEMPT_PATHS = ['/health/', '/health', '/ready/', '/ready', '/favicon.ico']
-
 ALLOWED_DOT_PREFIXES = ("/.well-known",)
 
 DANGEROUS_PATH_PREFIXES = (
@@ -72,9 +70,9 @@ def is_dangerous_path(path: str) -> bool:
     return any(p == prefix or p.startswith((prefix + "/", prefix + ".")) for prefix in DANGEROUS_PATH_PREFIXES)
 
 
-def exempt_path_matcher(default=None):
+def exempt_path_matcher():
     """Compile NAI_SECURITY_EXEMPT_PATHS into a `path -> bool` callable."""
-    configured = getattr(django_settings, 'NAI_SECURITY_EXEMPT_PATHS', default or DEFAULT_EXEMPT_PATHS)
+    configured = django_settings.NAI_SECURITY_EXEMPT_PATHS
     if any(p.strip() == '*' for p in configured):
         raise ImproperlyConfigured(
             "NAI_SECURITY_EXEMPT_PATHS contains '*', which exempts every request and "

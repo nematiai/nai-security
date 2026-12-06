@@ -20,7 +20,7 @@ def _warn(msg, hint, id):
 
 @register(Tags.security, deploy=True)
 def check_security_txt(app_configs, **kwargs):
-    fields = getattr(settings, 'NAI_SECURITY_SECURITY_TXT', None)
+    fields = settings.NAI_SECURITY_SECURITY_TXT
     if not fields:
         return []
     hint = "RFC 9116: Contact and Expires are required; keep Expires under a year ahead and renew it."

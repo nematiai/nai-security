@@ -1,5 +1,6 @@
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
+from django.test import override_settings
 
 from nai_security.models import (
     BlockedUserAgent,
@@ -9,10 +10,6 @@ from nai_security.models import (
 
 User = get_user_model()
 from tests._middleware_base import SecurityMiddlewareBaseTest
-
-# ------------------------------------------------------------------
-# User-agent blocking
-# ------------------------------------------------------------------
 
 
 class UserAgentBlockTest(SecurityMiddlewareBaseTest):
@@ -30,6 +27,10 @@ class UserAgentBlockTest(SecurityMiddlewareBaseTest):
         BlockedUserAgent.objects.create(pattern=r'curl/\d+', block_type='regex')
         request = self._make_request(user_agent='curl/7.68')
         self.assertEqual(self.middleware(request).status_code, 403)
+
+    @override_settings(NAI_SECURITY_UA_REGEX_MAX_LENGTH=2000)
+    def test_the_regex_cap_is_a_setting(self):
+        self.assertTrue(BlockedUserAgent(pattern='evil$', block_type='regex').matches('a' * 1000 + 'evil'))
 
     def test_normal_user_agent_passes(self):
         BlockedUserAgent.objects.create(pattern='BadBot', block_type='contains')
@@ -57,11 +58,6 @@ class UserAgentBlockTest(SecurityMiddlewareBaseTest):
         self.assertTrue(SecurityLog.objects.filter(action='USER_AGENT_BLOCK').exists())
 
 
-# ------------------------------------------------------------------
-# UA block count batching
-# ------------------------------------------------------------------
-
-
 class UABlockCountBatchingTest(SecurityMiddlewareBaseTest):
     def test_count_accumulates_in_cache(self):
         pattern = BlockedUserAgent.objects.create(pattern='BadBot', block_type='contains')
@@ -69,22 +65,18 @@ class UABlockCountBatchingTest(SecurityMiddlewareBaseTest):
             request = self._make_request(user_agent='BadBot/1.0')
             self.middleware(request)
         pattern.refresh_from_db()
-        self.assertEqual(pattern.block_count, 0)
-        self.assertEqual(cache.get(f"sec_ua_count:{pattern.pk}"), 5)
+        self.assertEqual(pattern.block_count + cache.get(f"sec_ua_count:{pattern.pk}"), 5)
+        self.assertLess(pattern.block_count, 5)
 
     def test_count_flushes_at_threshold(self):
         pattern = BlockedUserAgent.objects.create(pattern='BadBot', block_type='contains')
         cache.set(f"sec_ua_count:{pattern.pk}", 99, 3600)
+        cache.set(f"sec_ua_count:{pattern.pk}:flushed", 1, 300)
         request = self._make_request(user_agent='BadBot/1.0')
         self.middleware(request)
         pattern.refresh_from_db()
         self.assertEqual(pattern.block_count, 100)
-        self.assertIsNone(cache.get(f"sec_ua_count:{pattern.pk}"))
-
-
-# ------------------------------------------------------------------
-# Dangerous path catalog (sullo/nikto)
-# ------------------------------------------------------------------
+        self.assertFalse(cache.get(f"sec_ua_count:{pattern.pk}"))
 
 
 class PathBlockTest(SecurityMiddlewareBaseTest):

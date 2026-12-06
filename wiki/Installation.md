@@ -21,9 +21,13 @@ pip install "nai-security[unfold]"
 pip install "nai-security[celery]"
 pip install "nai-security[redis]"
 pip install "nai-security[pq]"
+pip install "nai-security[dns]"
+pip install "nai-security[psl]"
 ```
 
-`[all]` is axes + import-export + unfold + redis. Celery and `pq` (ML-DSA log seals, `cryptography>=48`) are separate.
+`[all]` is axes + import-export + unfold + redis. Celery, `pq` (ML-DSA log seals, `cryptography>=50`), `dns`
+(MX check on signup domains, `dnspython>=2.9.2`) and `psl` (signup limits per registrable domain, `publicsuffixlist`)
+are separate.
 
 For local tests and audit tools ([uv](https://docs.astral.sh/uv/), pinned by `uv.lock`):
 
@@ -63,14 +67,29 @@ MIDDLEWARE = [
 ]
 ```
 
-## 3. Configure GeoIP path
+## 3. Configure every setting (required)
+
+nai-security has no defaults. All 64 settings — every `NAI_SECURITY_*` key plus `GEOIP_PATH` — must be set, or
+Django refuses to start with `ImproperlyConfigured: nai-security settings: missing <KEY>, ...`, naming every
+missing key.
+
+1. Copy the `.env` block from the README (*Configuration (required)*) into your `.env`. Every key is there with
+   its recommended value. Keep secrets empty until you use the feature; production `.env` is placed on the server
+   by hand.
+2. Load it in `settings.py`:
 
 ```python
-GEOIP_PATH = "/var/lib/geoip/GeoLite2-Country.mmdb"
-# or a directory containing GeoLite2-Country.mmdb
+from nai_security.conf import from_environ
+
+globals().update(from_environ())
 ```
 
+`from_environ()` reads `os.environ` (filled from `.env`, for example by docker compose `env_file`) and has no
+fallback. You may set the settings from your own config loader instead, as long as every key is set. Each key's
+format and meaning: [[Configuration]].
+
 `GEOIP_PATH` may be the `.mmdb` file or a directory; a directory is resolved to `GeoLite2-Country.mmdb` inside it.
+Empty turns country lookups off.
 
 Download DB:
 
@@ -101,11 +120,13 @@ CACHES = {
 }
 ```
 
-On Django’s default `LocMemCache` the cache is **per process**, and two things break:
+On Django’s default `LocMemCache` the cache is **per process**, and this breaks:
 
 - A toggle saved in the admin, or a new `BlockedIP`, invalidates only the worker that handled the
-  save. Every other worker keeps serving its stale value for up to 5 minutes — 30 seconds for an IP
-  that was not blocked the last time that worker looked it up.
+  save. Every other worker keeps serving its stale value for up to `NAI_SECURITY_SETTINGS_CACHE_SECONDS` /
+  `NAI_SECURITY_RULE_CACHE_SECONDS` (300 recommended) — `NAI_SECURITY_BLOCK_MISS_CACHE_SECONDS` (30
+  recommended) for an IP that was not blocked the last time that worker looked it up.
+- Signup velocity limits and the alert cap count in the cache too, so each worker counts alone.
 - `LocMemCache` culls at `MAX_ENTRIES = 300`. The middleware writes up to three keys per distinct
   client IP, so roughly 100 addresses is enough to evict the `SecuritySettings` singleton with them.
 

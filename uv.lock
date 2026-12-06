@@ -980,6 +980,20 @@ wheels = [
 ]
 
 [[package]]
+name = "django-allauth"
+version = "65.23.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "asgiref" },
+    { name = "django", version = "5.2.20", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "django", version = "6.1.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/bd/f9/669bb751d47183232beb6adaaa1833f4f8e39bfb5cd862c2336f5438aebf/django_allauth-65.23.1.tar.gz", hash = "sha256:58388ee5b48b35f55c1cee975ca29056f0566fad91713ed07a2ed9a1016694cd", size = 2365882, upload-time = "2026-12-04T03:59:22.123Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/ba/dc/f0c24c30efd0b0868b06010d959ae97d8be9833e63f09dfa79b8e75de0d2/django_allauth-65.23.1-py3-none-any.whl", hash = "sha256:b85dbf022452243caa888fd3cae2e03d651f4270b751fe93f2e1bac9bfaed1e6", size = 2126638, upload-time = "2026-12-04T03:59:17.758Z" },
+]
+
+[[package]]
 name = "django-axes"
 version = "9.1.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1055,6 +1069,15 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/4b/b5/3c862ed519b6420e637a702a2abd7e373e35c45da91afe03b39fbde93805/django_unfold-0.111.0.tar.gz", hash = "sha256:f7b85a9e1154d263679570d4146a72ef8faddca335d739fe27fa67c025a5d622", size = 1173532, upload-time = "2026-11-25T11:58:09.762Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/2d/62/2c10954365974cf3a0bae1b2cc43a40440db1a5e58fc7cf7c9d9e99472a5/django_unfold-0.111.0-py3-none-any.whl", hash = "sha256:ef4f9b2b75bd51f8d8c5d9fb8c7ce40e349921c7d2bb79b739dd58a9db7f7308", size = 1302567, upload-time = "2026-11-25T11:58:08.476Z" },
+]
+
+[[package]]
+name = "dnspython"
+version = "2.9.2"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/76/49/900383b471c645a3c397f47b3211d1fcecb3a540c98f683494cdf86b33de/dnspython-2.9.2.tar.gz", hash = "sha256:8d4d39a513e649d634004ce4d39ade2352efcea472a0247535a5c2d18a9d7ba9", size = 455484, upload-time = "2026-11-03T23:56:53.601Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/1e/0c/5346358b3a20275d256978c35203ddc2c8617f78c1b23795b79ba22ced6d/dnspython-2.9.2-py3-none-any.whl", hash = "sha256:af15f7d385a6ae2fb35a796fde2138004c8c42c7389090e2addc83e3b3340fd8", size = 360455, upload-time = "2026-11-03T23:56:52.088Z" },
 ]
 
 [[package]]
@@ -2272,6 +2295,7 @@ celery = [
 ]
 dev = [
     { name = "build" },
+    { name = "django-allauth" },
     { name = "mutmut" },
     { name = "mypy" },
     { name = "packaging" },
@@ -2283,6 +2307,9 @@ dev = [
     { name = "ruff" },
     { name = "twine" },
 ]
+dns = [
+    { name = "dnspython" },
+]
 docs = [
     { name = "mkdocs-material" },
 ]
@@ -2292,6 +2319,9 @@ import-export = [
 ]
 pq = [
     { name = "cryptography" },
+]
+psl = [
+    { name = "publicsuffixlist" },
 ]
 redis = [
     { name = "redis" },
@@ -2306,20 +2336,23 @@ unfold = [
 requires-dist = [
     { name = "build", marker = "extra == 'dev'", specifier = ">=1.6" },
     { name = "celery", marker = "extra == 'celery'", specifier = ">=5.6.0,<6" },
-    { name = "cryptography", marker = "extra == 'pq'", specifier = ">=48" },
-    { name = "django", specifier = ">=5.2.18,<7" },
+    { name = "cryptography", marker = "extra == 'pq'", specifier = ">=50" },
+    { name = "django", specifier = ">=5.2.18,!=6.0,!=6.0.1,!=6.0.2,!=6.0.3,!=6.0.4,!=6.0.5,!=6.0.6,!=6.0.7,!=6.1,<7" },
+    { name = "django-allauth", marker = "extra == 'dev'", specifier = ">=65.23.1" },
     { name = "django-axes", marker = "extra == 'all'", specifier = ">=8.3.1,<10" },
     { name = "django-axes", marker = "extra == 'axes'", specifier = ">=8.3.1,<10" },
     { name = "django-import-export", marker = "extra == 'all'", specifier = ">=4.4.6,<5" },
     { name = "django-import-export", marker = "extra == 'import-export'", specifier = ">=4.4.6,<5" },
     { name = "django-unfold", marker = "extra == 'all'", specifier = ">=0.90,<1" },
     { name = "django-unfold", marker = "extra == 'unfold'", specifier = ">=0.90,<1" },
+    { name = "dnspython", marker = "extra == 'dns'", specifier = ">=2.9.2,<3" },
     { name = "geoip2", specifier = ">=5.0,<6" },
     { name = "mkdocs-material", marker = "extra == 'docs'", specifier = ">=9.8" },
     { name = "mutmut", marker = "extra == 'dev'", specifier = ">=3.10" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=2.4" },
     { name = "packaging", marker = "extra == 'dev'", specifier = ">=26.4" },
     { name = "pip-audit", marker = "extra == 'dev'", specifier = ">=2.10" },
+    { name = "publicsuffixlist", marker = "extra == 'psl'", specifier = ">=1.0.2" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=9.2" },
     { name = "pytest-cov", marker = "extra == 'dev'", specifier = ">=7.1" },
     { name = "pytest-django", marker = "extra == 'dev'", specifier = ">=4.14" },
@@ -2332,7 +2365,7 @@ requires-dist = [
     { name = "tablib", marker = "extra == 'import-export'", specifier = ">=3.10.0" },
     { name = "twine", marker = "extra == 'dev'", specifier = ">=7.0" },
 ]
-provides-extras = ["axes", "import-export", "unfold", "celery", "redis", "pq", "all", "dev", "docs"]
+provides-extras = ["axes", "import-export", "unfold", "celery", "redis", "pq", "dns", "psl", "all", "dev", "docs"]
 
 [[package]]
 name = "nh3"
@@ -2640,6 +2673,15 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/d4/ef/8bae0a316d406644450522f2f3d44a4e19632f5f3bb60d1d0e6c53842616/propcache-0.5.4-cp315-cp315t-win_amd64.whl", hash = "sha256:02c0a34f16889cf800f10f0247a564d8ce6eeab6ffcd7c87198f769067eb8432", size = 48574, upload-time = "2026-09-16T00:17:10.077Z" },
     { url = "https://files.pythonhosted.org/packages/57/be/bcc053f66a97355683884b448198e79580fae8e8fa4d96b9bb01614e9913/propcache-0.5.4-cp315-cp315t-win_arm64.whl", hash = "sha256:dc4242ca653c9b30ab51c5f8193323e7bc0928f897ee9103201e59a43abcb72e", size = 45625, upload-time = "2026-09-16T00:17:11.377Z" },
     { url = "https://files.pythonhosted.org/packages/f5/cd/785c64ed382f3f04201870267b02783f63b4678c2acfddc177a3ebcc2727/propcache-0.5.4-py3-none-any.whl", hash = "sha256:62c60aec739ed00124573cce1178138fd690c7676352d67a37328c1cf51d7468", size = 16338, upload-time = "2026-09-16T00:17:13.106Z" },
+]
+
+[[package]]
+name = "publicsuffixlist"
+version = "1.1.2.20261205"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/72/64/7b813636046fd63ac9a5efda96b79921b5e5d22f18a9b24e8018e597af2e/publicsuffixlist-1.1.2.20261205.tar.gz", hash = "sha256:cfc0bcc26a984ae0b8fc9dafa4632685905d1f1c7e4901da521bcfdc22cb7c65", size = 109751, upload-time = "2026-12-05T11:46:08.947Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/ee/6b/fbc3da62be7d32153c9e02d731b103e175336755fdaf438617b929c545c5/publicsuffixlist-1.1.2.20261205-py3-none-any.whl", hash = "sha256:b5e41050f73c517c5d15eefc154696e206dfcd865983295398e6c1f3e24e98b9", size = 112579, upload-time = "2026-12-05T11:46:07.831Z" },
 ]
 
 [[package]]

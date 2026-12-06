@@ -2,10 +2,10 @@ import logging
 
 from django.conf import settings as django_settings
 from django.core.exceptions import ImproperlyConfigured
-from django.db.models import F
 from django.utils import timezone
 
-from ..cache import cache, hit
+from ..block_counts import increment_ua_block_count
+from ..cache import cache
 
 logger = logging.getLogger(__name__)
 
@@ -47,9 +47,13 @@ def validate_middleware_order(cls):
         )
 
 
+def _whitelist_cache_seconds() -> int:
+    return int(django_settings.NAI_SECURITY_WHITELIST_CACHE_SECONDS)
+
+
 def get_user_exemption(user_id):
     """Exemption type ('all', 'ip_block', 'rate_limit') for a whitelisted user,
-    or None. Single DB query, cached for 5 minutes."""
+    or None. Single DB query, cached for NAI_SECURITY_WHITELIST_CACHE_SECONDS."""
     if user_id is None:
         return None
 
@@ -66,17 +70,13 @@ def get_user_exemption(user_id):
             is_active=True,
         ).first()
 
-        if whitelist is None:
-            cache.set(cache_key, '_none_', 300)
-            return None
-
-        if whitelist.expires_at and whitelist.expires_at < timezone.now():
-            cache.set(cache_key, '_none_', 300)
+        ttl = _whitelist_cache_seconds()
+        if whitelist is None or (whitelist.expires_at and whitelist.expires_at < timezone.now()):
+            cache.set(cache_key, '_none_', ttl)
             return None
 
         # Same as the block cache: a HIT skips the expires_at re-check, so the entry
         # must not outlive the exemption it caches.
-        ttl = 300
         if whitelist.expires_at:
             ttl = min(ttl, int((whitelist.expires_at - timezone.now()).total_seconds()))
         if ttl > 0:
@@ -96,7 +96,7 @@ def is_ip_whitelisted(ip_address: str) -> bool:
     from ..models import WhitelistedIP
 
     result = WhitelistedIP.is_whitelisted(ip_address)
-    cache.set(cache_key, result, 300)
+    cache.set(cache_key, result, _whitelist_cache_seconds())
     return result
 
 
@@ -112,17 +112,3 @@ def is_user_agent_blocked(user_agent: str) -> bool:
         increment_ua_block_count(pattern.pk)
 
     return blocked
-
-
-def increment_block_count(model, pk, cache_key, flush_threshold=100):
-    """Batch a row's block_count in cache, flush to DB every flush_threshold hits."""
-    count = hit(cache_key, 3600)
-    if count >= flush_threshold:
-        model.objects.filter(pk=pk).update(block_count=F('block_count') + count)
-        cache.delete(cache_key)
-
-
-def increment_ua_block_count(pattern_pk, flush_threshold=100):
-    from ..models import BlockedUserAgent
-
-    increment_block_count(BlockedUserAgent, pattern_pk, f"sec_ua_count:{pattern_pk}", flush_threshold)

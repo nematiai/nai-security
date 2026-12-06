@@ -3,8 +3,10 @@ import logging
 import os
 
 from django.conf import settings
+from django.db.models import Q
+from django.utils import timezone
 
-from .cache import cache
+from .cache import cache, geoip_cache_seconds
 from .proxy import is_approved_proxy
 from .user_agent import parse_user_agent  # noqa: F401
 
@@ -29,10 +31,10 @@ def get_geoip_reader():
     try:
         import geoip2.database
 
-        geoip_path = resolve_geoip_db_path(getattr(settings, 'GEOIP_PATH', None))
+        geoip_path = resolve_geoip_db_path(settings.GEOIP_PATH)
 
         if not geoip_path:
-            logger.warning("GEOIP_PATH not configured in settings")
+            logger.warning("GEOIP_PATH is empty; country lookups are off")
         else:
             _geoip_reader = geoip2.database.Reader(geoip_path)
             logger.info(f"GeoIP database loaded from {geoip_path}")
@@ -62,14 +64,15 @@ def get_country_from_ip(ip_address: str) -> str | None:
     if reader is None:
         return None
 
+    ttl = geoip_cache_seconds()
     try:
         response = reader.country(ip_address)
         country_code = response.country.iso_code
-        cache.set(cache_key, country_code or '__NONE__', 3600)
+        cache.set(cache_key, country_code or '__NONE__', ttl)
         return country_code
     except Exception as e:  # noqa: BLE001
         logger.debug(f"Could not determine country for IP {ip_address}: {e}")
-        cache.set(cache_key, '__NONE__', 3600)
+        cache.set(cache_key, '__NONE__', ttl)
         return None
 
 
@@ -107,7 +110,7 @@ def trusted_proxy_depth() -> int:
     trusting nothing is the safe direction and a request-path exception is a 500 on
     every request. nai_security.W007 reports the misconfiguration at deploy time.
     """
-    value = getattr(settings, 'NAI_SECURITY_TRUST_PROXY_HEADERS', False)
+    value = settings.NAI_SECURITY_TRUST_PROXY_HEADERS
     if isinstance(value, bool):
         return 1 if value else 0
     if isinstance(value, int):
@@ -146,6 +149,10 @@ def is_local_request(request) -> bool:
     if not _valid_ip(request.META.get('REMOTE_ADDR')):
         return False
     return get_client_ip(request) in LOOPBACK_ADDRESSES
+
+
+def unexpired() -> Q:
+    return Q(expires_at__isnull=True) | Q(expires_at__gt=timezone.now())
 
 
 def clear_security_cache():

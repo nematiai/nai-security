@@ -5,7 +5,7 @@ from django.db import models
 from django.db.models.signals import post_delete
 from django.dispatch import receiver
 
-from ..cache import cache
+from ..cache import cache, rule_cache_seconds
 from ..paths import _normalize
 
 logger = logging.getLogger(__name__)
@@ -109,7 +109,7 @@ class RateLimitRule(models.Model):
                 key=lambda rule: len(rule[1]),
                 reverse=True,
             )
-            cache.set(RATE_LIMIT_RULE_CACHE_KEY, rules, 300)
+            cache.set(RATE_LIMIT_RULE_CACHE_KEY, rules, rule_cache_seconds())
         return rules
 
     @staticmethod

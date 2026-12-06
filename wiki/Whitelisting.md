@@ -19,15 +19,19 @@ Created in admin against a Django user.
 
 | `exemption_type` | Middleware effect |
 |------------------|-------------------|
-| `all` | Skip IP + country + user-agent checks |
+| `all` | Skip every `SecurityMiddleware` check (IP, country, user-agent and the rest), `RateLimitRule` limits and django-axes lockout |
 | `ip_block` | Skip IP blocking only |
 | `geo_block` | Skip country blocking only |
-| `rate_limit` | Skip rate-limit event logging only |
+| `rate_limit` | Skip `RateLimitRule` enforcement and rate-limit logging only |
+| `lockout` | None; django-axes lockout only |
 
 Also supports:
 
 - `is_active`
 - `expires_at` (optional expiration)
+
+Any active `WhitelistedUser` row, whatever its type, also keeps the account from automated locks and
+unverified expiry: it is only ever alerted on. See [[Automated-Account-Response]].
 
 ### Axes note
 

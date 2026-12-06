@@ -46,9 +46,19 @@ def _duration_hours(settings, offenses: int) -> int:
     return min(hours * settings.auto_block_escalation_factor ** (offenses - 1), cap)
 
 
-NOT_OFFENCES = ('CSP_VIOLATION', 'CHALLENGE_PASSED', 'PWNED_PASSWORD', 'HONEYPOT_CROSS_SITE')
+NOT_OFFENCES = (
+    'CSP_VIOLATION',
+    'CHALLENGE_PASSED',
+    'PWNED_PASSWORD',
+    'HONEYPOT_CROSS_SITE',
+    'ACCOUNT_FLAGGED',
+    'ACCOUNT_AUTO_LOCKED',
+    'AUTO_RESPONSE_TRIPPED',
+    'SIGNUP_VELOCITY',
+)
 
 
 def _offences():
-    """Events that count toward auto-blocks: never ones a third-party page or a victim's own login can write."""
+    """Events that count toward auto-blocks: never ones a third-party page, a victim's own login or an
+    IP-independent limit (signup velocity logs every IP while it is tripped) can write."""
     return SecurityLog.objects.exclude(action__in=NOT_OFFENCES)

@@ -21,6 +21,9 @@ class BlockedDomain(models.Model):
     reason = models.TextField(blank=True, help_text="Reason for blocking")
     is_active = models.BooleanField(default=True, db_index=True)
     is_auto_synced = models.BooleanField(default=False, help_text="Automatically synced from public list")
+    include_subdomains = models.BooleanField(
+        default=False, help_text="Also block every subdomain (mail.evil.io, x1.evil.io). Off = this exact domain only"
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -43,13 +46,30 @@ class BlockedDomain(models.Model):
         return f"{self.domain}{auto}"
 
     @classmethod
+    def blocking(cls, domain: str):
+        """Active rows that block domain: its own row, or a parent's (never the bare TLD) with include_subdomains."""
+        labels = domain.split('.')
+        query = models.Q(domain__iexact=domain)
+        for i in range(1, len(labels) - 1):
+            query |= models.Q(domain__iexact='.'.join(labels[i:]), include_subdomains=True)
+        return cls.objects.filter(query, is_active=True)
+
+    @classmethod
     def is_domain_blocked(cls, email: str) -> bool:
-        """Check if email domain is blocked."""
+        """Check if email domain is blocked: listed here, or (each behind its own toggle) a reserved
+        name or a domain with no mail server."""
+        from ..signup.domains import has_mail_server, is_reserved_domain
+        from ..signup.velocity import email_domain
         from .security_settings import SecuritySettings
 
-        if not SecuritySettings.get_settings().domain_blocking_enabled:
+        domain = email_domain(email)
+        if not domain:
             return False
-        if '@' not in email:
+        settings = SecuritySettings.get_settings()
+        if settings.reject_reserved_domains and is_reserved_domain(domain):
+            return True
+        if settings.mx_check_enabled and not has_mail_server(domain):
+            return True
+        if not settings.domain_blocking_enabled:
             return False
-        domain = email.split('@')[1].strip().lower()
-        return cls.objects.filter(domain__iexact=domain, is_active=True).exists()
+        return cls.blocking(domain).exists()

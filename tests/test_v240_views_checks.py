@@ -35,6 +35,16 @@ class CspReportTest(TestCase):
         self.assertEqual(csp_report(_post('not json')).status_code, 400)
         self.assertEqual(csp_report(_post('x' * 70000)).status_code, 413)
 
+    @override_settings(NAI_SECURITY_CSP_REPORT_MAX_BYTES=10)
+    def test_the_size_limit_is_a_setting(self):
+        self.assertEqual(csp_report(_post('[' + ' ' * 20 + ']')).status_code, 413)
+
+    @override_settings(NAI_SECURITY_CSP_REPORTS_PER_POST=1)
+    def test_the_reports_per_post_limit_is_a_setting(self):
+        body = json.dumps([{'type': 'csp-violation', 'body': {'effectiveDirective': 'img-src'}}] * 3)
+        csp_report(_post(body, 'application/reports+json'))
+        self.assertEqual(SecurityLog.objects.filter(action='CSP_VIOLATION').count(), 1)
+
     def test_reports_never_count_toward_an_auto_block(self):
         from nai_security.services.auto_blocker import AutoBlocker
 

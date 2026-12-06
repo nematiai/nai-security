@@ -2,27 +2,104 @@
 
 ## Django settings
 
-| Setting | Required | Description |
-|---------|----------|-------------|
-| `GEOIP_PATH` | Recommended | Path to the GeoLite2/GeoIP2 Country `.mmdb` **file**, or a **directory** containing `GeoLite2-Country.mmdb` |
-| `NAI_SECURITY_EXEMPT_PATHS` | Optional | Paths that skip **every** middleware check. A trailing `*` exempts a subtree |
-| `NAI_SECURITY_TRUST_PROXY_HEADERS` | Optional | **Number** of reverse proxies in front of the app. Default `0` — `X-Forwarded-For` ignored, so clients cannot spoof their IP |
-| `NAI_SECURITY_APPROVED_PROXIES` | Optional | IPs/CIDRs allowed to set `X-Forwarded-For`. Default: loopback and private ranges only. Required if your proxy has a **public** address |
-| `NAI_SECURITY_PASSIVE_MAX_BYTES` | Optional | Bytes of each response body `PassiveScanMiddleware` reads. Default `65536` |
-| `NAI_SECURITY_GEOIP_RELEASE` | Optional | Release tag `download_geoip` fetches. Default is the tag pinned in the command |
-| `NAI_SECURITY_GEOIP_SHA256` | Optional | Expected SHA-256 of that release's `.mmdb`. Required for any non-default release |
-| `NAI_SECURITY_MAXMIND_ACCOUNT_ID`, `NAI_SECURITY_MAXMIND_LICENSE_KEY` | Recommended | Free GeoLite account. `download_geoip` then fetches from MaxMind and checks its published SHA-256; required for `--edition ASN` |
-| `NAI_SECURITY_GEOIP_ASN_PATH` | Optional | GeoLite2-ASN `.mmdb`. Default: `GeoLite2-ASN.mmdb` beside the country database |
-| `NAI_SECURITY_HOSTING_ASNS` | Optional | List of ASNs counted as hosting networks. Default: the major clouds and VPS providers |
-| `NAI_SECURITY_IPV6_PREFIX` | Optional | IPv6 prefix treated as one client by rate limits and auto-blocks. Default `64`; `128` = per address |
-| `NAI_SECURITY_ALERTS_PER_HOUR` | Optional | Alert cap. Default `30` |
-| `NAI_SECURITY_TELEGRAM_BOT_TOKEN`, `NAI_SECURITY_TELEGRAM_CHAT_ID` | Optional | Telegram alerts, with `telegram_notifications` on |
-| `NAI_SECURITY_TURNSTILE_SITE_KEY`, `NAI_SECURITY_TURNSTILE_SECRET_KEY` | Optional | Cloudflare Turnstile keys for `challenge_auto_blocks` |
-| `NAI_SECURITY_CHALLENGE_PASS_MINUTES` | Optional | How long a solved challenge lets the IP through. Default `60` |
-| `NAI_SECURITY_CLOUDFLARE_API_TOKEN` + `NAI_SECURITY_CLOUDFLARE_ZONE_ID` or `_ACCOUNT_ID` | Optional | Token with *Firewall Services: Edit*, for `push_blocks_to_edge` |
-| `NAI_SECURITY_HONEYPOT_FIELD` | Optional | Hidden honeypot field name. Default `nai_hp` |
-| `NAI_SECURITY_CSP_REPORTS_PER_HOUR` | Optional | CSP reports accepted per client an hour. Default `100` |
-| `NAI_SECURITY_SECURITY_TXT` | Optional | RFC 9116 fields for the `security.txt` view, e.g. `{"Contact": "mailto:security@example.com", "Expires": datetime(...)}` |
+Every setting below is required. The package has no defaults. `NaiSecurityConfig.ready()` calls
+`nai_security.conf.validate()`, so `manage.py`, `runserver`, WSGI and ASGI refuse to start without them:
+
+```text
+ImproperlyConfigured: nai-security settings: missing NAI_SECURITY_IPV6_PREFIX, GEOIP_PATH
+```
+
+The message names every missing key, never a value. The same check refuses a list setting that is not a list, a
+JSON setting that is not an object, and a `NAI_SECURITY_RISK_POINTS` without an integer for each of its eight
+point names.
+
+Load them from the environment in `settings.py`:
+
+```python
+from nai_security.conf import from_environ
+
+globals().update(from_environ())
+```
+
+`from_environ()` reads every key from `os.environ` (fill it from the host's `.env`, for example with docker compose
+`env_file`). There is no fallback: it raises listing every key that is missing or cannot be parsed. You may set
+the Django settings from your own config loader instead, as long as every key is set. The README has one complete
+`.env` block with every key and its recommended value. Production `.env` is placed on the server by hand.
+
+| Format | In `.env` | Set in Python |
+|--------|-----------|---------------|
+| `int`, `float` | Digits | A number |
+| `str` | The text as written; empty is allowed | A string |
+| `csv` | Comma list; spaces and blank items are dropped, so empty is an empty list | A list or tuple (`NAI_SECURITY_APPROVED_PROXIES` and `NAI_SECURITY_CAPTCHA_HOSTNAMES` also take one string) |
+| `int csv` | Comma list of integers | A list of integers |
+| `JSON` | A JSON object, in single quotes so the `.env` reader keeps it as written | A dict |
+
+| Setting | Format | Recommended value | What it controls |
+|---------|--------|-------------------|------------------|
+| `NAI_SECURITY_TRUST_PROXY_HEADERS` | `int` | `0` | **Number** of reverse proxies in front of the app. `0` ignores `X-Forwarded-For`, so clients cannot spoof their IP. See *Reverse proxies* |
+| `NAI_SECURITY_APPROVED_PROXIES` | `csv` | `127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7` | IPs/CIDRs allowed to set `X-Forwarded-For`. Add your proxy if it has a **public** address. Empty approves no proxy |
+| `NAI_SECURITY_IPV6_PREFIX` | `int` | `64` | IPv6 prefix treated as one client by rate limits and auto-blocks; `128` = per address |
+| `NAI_SECURITY_EXEMPT_PATHS` | `csv` | `/health/,/health,/ready/,/ready,/favicon.ico` | Paths that skip **every** middleware check. A trailing `*` exempts a subtree. Empty exempts nothing |
+| `NAI_SECURITY_SETTINGS_CACHE_SECONDS` | `int` | `300` | How long the `SecuritySettings` row is cached; saving it clears it at once |
+| `NAI_SECURITY_RULE_CACHE_SECONDS` | `int` | `300` | How long a blocked IP, the blocked and allowed countries, the blocked user agents and the rate-limit rules are cached; saving or deleting a row clears it at once |
+| `NAI_SECURITY_BLOCK_MISS_CACHE_SECONDS` | `int` | `30` | How long "this IP is not blocked" is cached |
+| `NAI_SECURITY_WHITELIST_CACHE_SECONDS` | `int` | `300` | How long a `WhitelistedIP` / `WhitelistedUser` lookup is cached; saving or deleting a row clears it at once |
+| `NAI_SECURITY_GEOIP_CACHE_SECONDS` | `int` | `3600` | How long a GeoIP country or ASN lookup (or its miss) is cached |
+| `NAI_SECURITY_NETWORK_INDEX_MAX_AGE` | `int` | `300` | Seconds each process keeps its blocked-network and crawler-range index before rebuilding it, even with no change |
+| `NAI_SECURITY_SIGNATURE_MAX_BYTES` | `int` | `4096` | Characters of each request value (query string, form field, cookie, User-Agent, Referer) the injection signatures scan |
+| `NAI_SECURITY_PASSIVE_MAX_BYTES` | `int` | `65536` | Bytes of each response body `PassiveScanMiddleware` reads |
+| `NAI_SECURITY_UA_REGEX_MAX_LENGTH` | `int` | `512` | Characters of the User-Agent a `regex` `BlockedUserAgent` pattern is matched against |
+| `NAI_SECURITY_HONEYPOT_FIELD` | `str` | `nai_hp` | Hidden honeypot field name |
+| `NAI_SECURITY_STRIP_HEADERS` | `csv` | `Server,X-Powered-By,X-AspNet-Version,X-AspNetMvc-Version,X-Runtime,X-Generator,X-Drupal-Cache,X-Varnish` | Response headers `ResponseHeaderMiddleware` removes. Empty strips nothing |
+| `NAI_SECURITY_BLOCK_COUNT_FLUSH_THRESHOLD` | `int` | `100` | Buffered blocks that flush a counter to the database at once |
+| `NAI_SECURITY_BLOCK_COUNT_TTL` | `int` | `604800` | Seconds a buffered `block_count` lives in the cache |
+| `NAI_SECURITY_BLOCK_COUNT_FLUSH_SECONDS` | `int` | `300` | Fewest seconds between two flushes on traffic |
+| `NAI_SECURITY_BLOCK_COUNT_LOCK_SECONDS` | `int` | `30` | How long one flush may hold its guard |
+| `GEOIP_PATH` | `str` | `/var/lib/geoip/GeoLite2-Country.mmdb` | GeoLite2/GeoIP2 Country `.mmdb` **file**, or a **directory** containing `GeoLite2-Country.mmdb`. Empty turns country lookups off |
+| `NAI_SECURITY_GEOIP_ASN_PATH` | `str` | empty | GeoLite2-ASN `.mmdb` for the hosting-network rules. Empty turns hosting checks off. Not derived from `GEOIP_PATH` |
+| `NAI_SECURITY_HOSTING_ASNS` | `int csv` | `16509,14618,396982,8075,14061,16276,24940,213230,63949,20473,45102,132203,31898,51167,12876,60781,28753,9009,212238,36352` | ASNs counted as hosting networks: AWS, Google Cloud, Microsoft/Azure, DigitalOcean, OVH, Hetzner, Akamai-Linode, Vultr, Alibaba, Tencent, Oracle, Contabo, Scaleway, Leaseweb, M247, Datacamp, ColoCrossing |
+| `NAI_SECURITY_MAXMIND_ACCOUNT_ID` | `str` | empty | Free GeoLite account ID. With the licence key, `download_geoip` fetches from MaxMind and checks its published SHA-256; needed for `--edition ASN` |
+| `NAI_SECURITY_MAXMIND_LICENSE_KEY` | `str`, secret | empty | The MaxMind licence key for that account |
+| `NAI_SECURITY_GEOIP_DOWNLOAD_TIMEOUT` | `float` | `120` | `download_geoip` timeout in seconds for each request to MaxMind or the mirror |
+| `NAI_SECURITY_GEOIP_RELEASE` | `str` | `2026.09.01` | Mirror release tag `download_geoip` fetches without MaxMind keys. Empty means `--release` is needed |
+| `NAI_SECURITY_GEOIP_SHA256` | `str` | `7e5e06e029f44384ea9a6f086b20b6a09614922b9161de69b90a2598cf14225b` | Expected SHA-256 of that release's `.mmdb`. Used only for the release in `NAI_SECURITY_GEOIP_RELEASE`; change both together |
+| `NAI_SECURITY_FEED_TIMEOUT` | `float` | `30` | Timeout in seconds for each public list download: Spamhaus, Tor, disposable domains, ai-robots-txt, crawler ranges |
+| `NAI_SECURITY_FEED_REFETCH_SECONDS` | `int` | `3600` | Fewest seconds between two Spamhaus or Tor downloads |
+| `NAI_SECURITY_CLOUDFLARE_API_TOKEN` | `str`, secret | empty | Token with *Firewall Services: Edit*, for `push_blocks_to_edge` |
+| `NAI_SECURITY_CLOUDFLARE_ZONE_ID` | `str` | empty | Zone the edge rules go to; set this or the account ID |
+| `NAI_SECURITY_CLOUDFLARE_ACCOUNT_ID` | `str` | empty | Account the edge rules go to, instead of one zone |
+| `NAI_SECURITY_CLOUDFLARE_TIMEOUT` | `float` | `15` | Cloudflare API timeout in seconds |
+| `NAI_SECURITY_EDGE_BATCH` | `int` | `200` | Rules created, and rules removed, per block type per run |
+| `NAI_SECURITY_TURNSTILE_SITE_KEY` | `str` | empty | Cloudflare Turnstile site key for `challenge_auto_blocks` |
+| `NAI_SECURITY_TURNSTILE_SECRET_KEY` | `str`, secret | empty | Turnstile secret; it also verifies signup CAPTCHAs |
+| `NAI_SECURITY_CHALLENGE_PASS_MINUTES` | `int` | `60` | How long a solved challenge lets the IP through |
+| `NAI_SECURITY_CAPTCHA_PROVIDER` | `str` | `turnstile` | `turnstile`, or the dotted path of a class with `verify(token, ip)` |
+| `NAI_SECURITY_CAPTCHA_TIMEOUT` | `float` | `10` | Siteverify timeout in seconds |
+| `NAI_SECURITY_CAPTCHA_RETRIES` | `int` | `1` | Retries on network errors and 5xx |
+| `NAI_SECURITY_CAPTCHA_HOSTNAMES` | `csv` | empty | Hostnames a token must be solved on (exact match). Empty accepts any site |
+| `NAI_SECURITY_MX_TIMEOUT` | `float` | `2` | MX lookup timeout in seconds for `mx_check_enabled` |
+| `NAI_SECURITY_MX_CACHE_SECONDS` | `int` | `86400` | How long an MX lookup is cached |
+| `NAI_SECURITY_PWNED_TIMEOUT` | `float` | `3` | Pwned Passwords API timeout in seconds; on a timeout the password is not checked |
+| `NAI_SECURITY_RISK_SIGNALS` | `csv` | `nai_security.response.scoring.` + `blocked_domain`, `undeliverable_domain`, `signup_burst`, `many_countries`, `suspicious_logins`, `captcha_failures` | Dotted paths of the signal functions, each `(context) -> (points, reason) \| None` |
+| `NAI_SECURITY_RISK_POINTS` | `JSON` | `{"blocked_domain":50,"undeliverable_domain":30,"verified_undeliverable":40,"signup_burst":30,"many_countries":30,"suspicious_login":15,"suspicious_login_cap":45,"captcha_failures":20}` | Points per risk signal. This is the whole table: it is not merged over built-in points, and each of the eight names needs an integer |
+| `NAI_SECURITY_RISK_CAPTCHA_WINDOW_MINUTES` | `int` | `60` | CAPTCHA failures from the signup IP count within this many minutes of signup |
+| `NAI_SECURITY_RISK_REALERT_HOURS` | `int` | `24` | Hours before the same account is acted on again |
+| `NAI_SECURITY_SWEEP_BATCH` | `int` | `1000` | Accounts per risk sweep |
+| `NAI_SECURITY_EXPIRY_BATCH` | `int` | `500` | Accounts per unverified-expiry run |
+| `NAI_SECURITY_EMAIL_VERIFIED_CHECK` | `str` | empty | Dotted path to `(user) -> bool` for accounts counted as verified. Empty uses django-allauth |
+| `NAI_SECURITY_PROTECTED_ACCOUNT_CHECK` | `str` | empty | Dotted path to `(user) -> bool` for accounts never auto-locked. Empty protects only staff, superusers and whitelisted users |
+| `NAI_SECURITY_ALERTS_PER_HOUR` | `int` | `30` | Alert cap |
+| `NAI_SECURITY_TELEGRAM_BOT_TOKEN` | `str`, secret | empty | Telegram bot for alerts, with `telegram_notifications` on |
+| `NAI_SECURITY_TELEGRAM_CHAT_ID` | `str` | empty | Telegram chat the alerts go to |
+| `NAI_SECURITY_TELEGRAM_TIMEOUT` | `float` | `10` | Telegram send timeout in seconds |
+| `NAI_SECURITY_LOG_CLEANUP_BATCH` | `int` | `5000` | `SecurityLog` rows deleted per batch by `security.cleanup_security_logs` |
+| `NAI_SECURITY_LOG_SEAL_CHUNK_SIZE` | `int` | `2000` | `SecurityLog` rows read per database round trip while sealing or verifying the log |
+| `NAI_SECURITY_LOG_SIGNING_KEY` | `str`, secret | empty | HMAC-SHA256 key for log seals: empty, or at least 32 characters. See *Sealed security log* |
+| `NAI_SECURITY_LOG_MLDSA_SEED` | `str`, secret | empty | ML-DSA-65 seed for log seals, in hex. Empty turns ML-DSA seals off |
+| `NAI_SECURITY_CSP_REPORT_MAX_BYTES` | `int` | `65536` | Largest CSP report body accepted; larger is refused with 413 |
+| `NAI_SECURITY_CSP_REPORTS_PER_POST` | `int` | `20` | Violations logged from one POST |
+| `NAI_SECURITY_CSP_REPORTS_PER_HOUR` | `int` | `100` | CSP reports accepted per client an hour |
+| `NAI_SECURITY_SECURITY_TXT` | `JSON` | `{}` | RFC 9116 fields for the `security.txt` view, e.g. `{"Contact":"mailto:security@example.com","Expires":"2027-06-30T00:00:00Z"}`. `{}` answers 404 |
 
 ### Reverse proxies
 
@@ -30,7 +107,7 @@
 
 | Deployment | Value |
 | --- | --- |
-| No proxy — gunicorn or runserver exposed directly | `0` (default) |
+| No proxy — gunicorn or runserver exposed directly | `0` |
 | One nginx / one load balancer | `1` |
 | nginx behind Cloudflare | `2` |
 
@@ -39,24 +116,27 @@ it heard from, so the leftmost entry is whatever the client prepended. A chain s
 falls back to `REMOTE_ADDR`.
 
 **The count alone is not a trust decision.** A forwarded chain is only honoured when `REMOTE_ADDR` —
-the one address a client cannot set — is an approved proxy. Unset, `NAI_SECURITY_APPROVED_PROXIES`
-approves loopback and the private ranges (`127.0.0.0/8`, `::1/128`, `10/8`, `172.16/12`, `192.168/16`,
-`fc00::/7`), which covers nginx or gunicorn on the same host or network. A proxy that reaches the app
-from a **public** address — a cloud load balancer, a CDN such as Cloudflare — must be listed:
+the one address a client cannot set — is an approved proxy, listed in `NAI_SECURITY_APPROVED_PROXIES`.
+The recommended value approves loopback and the private ranges (`127.0.0.0/8`, `::1/128`, `10/8`,
+`172.16/12`, `192.168/16`, `fc00::/7`), which covers nginx or gunicorn on the same host or network. A proxy
+that reaches the app from a **public** address — a cloud load balancer, a CDN such as Cloudflare — must be
+added:
 
-```python
-NAI_SECURITY_APPROVED_PROXIES = ["173.245.48.0/20", "103.21.244.0/22"]  # your CDN's ranges
+```bash
+NAI_SECURITY_APPROVED_PROXIES=127.0.0.0/8,::1/128,173.245.48.0/20,103.21.244.0/22
 ```
 
-Listing anything **replaces** the defaults, so include loopback if you also proxy locally. An entry
-that is not an IP or CIDR is logged and approves nothing. If the app can be reached directly from the
+The value is the whole list; nothing else is added to it, so keep loopback if you also proxy locally. An
+empty value approves no proxy: no forwarded chain is honoured, and `nai_security.W007` warns while the
+proxy count is above `0`. An entry that is not an IP or CIDR is logged and approves nothing. If the app can be reached directly from the
 internet, no part of a forwarded chain is evidence of anything — that is the case this exists for.
 
 `X-Real-IP` is **not** read — the client sets it as easily as a proxy does.
 
-`True` is accepted as `1`, and a digit string (`"3"`, straight out of an env var) is read. Anything
-else — a negative number, `"yes"`, a list — resolves to `0` and trusts nothing, rather than raising a
-500 on every request. `nai_security.W007` reports it at deploy time.
+From `.env` the value must be an integer, or `from_environ()` refuses to start. Set in Python, `True` is
+read as `1` and a digit string (`"3"`) is read. Anything else — a negative number, `"yes"`, a list —
+resolves to `0` and trusts nothing, rather than raising a 500 on every request. `nai_security.W007`
+reports it at deploy time.
 
 Count too low and you read a proxy's address for every client; too high and no chain ever matches, so
 every client is `REMOTE_ADDR`. Either way IP blocks and whitelists apply to the wrong address.
@@ -67,24 +147,11 @@ An exempt path skips **every** check — IP, country, user-agent and path blocki
 before `SecuritySettings` is loaded. That is deliberate: it is what lets `/health/` still answer when
 the database is down. It also means an exempt path is entirely unprotected, so keep the list short.
 
-Default exempt paths:
+The recommended list is `/health/`, `/health`, `/ready/`, `/ready` and `/favicon.ico`. The value is the
+whole list, and an empty value exempts nothing. To add `/metrics/` and a subtree:
 
-- `/health/`
-- `/ready/`
-- `/favicon.ico`
-
-Override:
-
-```python
-NAI_SECURITY_EXEMPT_PATHS = [
-    "/health/",
-    "/health",
-    "/ready/",
-    "/ready",
-    "/favicon.ico",
-    "/metrics/",
-    "/exports/*",  # trailing * exempts the whole subtree
-]
+```bash
+NAI_SECURITY_EXEMPT_PATHS=/health/,/health,/ready/,/ready,/favicon.ico,/metrics/,/exports/*
 ```
 
 A trailing `*` exempts a prefix, which is the only way to exempt a parameterized route such as
@@ -107,6 +174,8 @@ Most knobs live in the singleton model **SecuritySettings** (Django admin), not 
 - `log_retention_days` — how long `SecurityLog` rows are kept (default 90, `0` = forever); enforced by the `security.cleanup_security_logs` task
 - `signature_detection_enabled` (default on) / `signature_blocking_enabled` (default **off**) — see Injection signatures
 - `passive_scan_enabled` (default on) — gates `PassiveScanMiddleware`, which you must add to `MIDDLEWARE` yourself
+- Signup velocity, CAPTCHA and email-domain checks — see [[Signup-Protection]]
+- Automated account response and unverified-account expiry — see [[Automated-Account-Response]]
 
 Changes apply without restart (cached values are invalidated on save).
 
@@ -148,11 +217,12 @@ MIDDLEWARE = [
 Django unwinds the response through middleware in reverse, so listing it **first** is what lets it
 strip headers added by everything below it.
 
-Default list: `Server`, `X-Powered-By`, `X-AspNet-Version`, `X-AspNetMvc-Version`, `X-Runtime`,
-`X-Generator`, `X-Drupal-Cache`, `X-Varnish`. Replace it wholesale with:
+`NAI_SECURITY_STRIP_HEADERS` is the whole list. The recommended value is `Server`, `X-Powered-By`,
+`X-AspNet-Version`, `X-AspNetMvc-Version`, `X-Runtime`, `X-Generator`, `X-Drupal-Cache`, `X-Varnish`. A
+shorter list, or an empty value to strip nothing:
 
-```python
-NAI_SECURITY_STRIP_HEADERS = ["Server", "X-Powered-By"]  # [] disables stripping
+```bash
+NAI_SECURITY_STRIP_HEADERS=Server,X-Powered-By
 ```
 
 Deleting a header that is not present is not an error, and matching is case-insensitive.
@@ -177,7 +247,7 @@ python manage.py check --deploy
 | `nai_security.W004` | `ResponseHeaderMiddleware` is not in `MIDDLEWARE`, so responses may advertise the stack |
 | `nai_security.W005` | `ALLOWED_HOSTS` contains `'*'` — any Host header is accepted |
 | `nai_security.W006` | CORS allows every origin (worse when combined with credentials) |
-| `nai_security.W007` | `NAI_SECURITY_TRUST_PROXY_HEADERS` is unset or not a proxy count (every client IP is `REMOTE_ADDR`), **or** it is set while `NAI_SECURITY_APPROVED_PROXIES` names no proxy network |
+| `nai_security.W007` | `NAI_SECURITY_TRUST_PROXY_HEADERS` is `0` or not a proxy count (every client IP is `REMOTE_ADDR`), **or** it is above `0` while `NAI_SECURITY_APPROVED_PROXIES` approves no network (an empty list, or no entry parses) |
 | `nai_security.W008` | Country rules are enabled but the GeoIP database is missing or unreadable |
 | `nai_security.W009` | `robots.txt` has a `Disallow:` entry naming the admin or a path the perimeter blocks |
 | `nai_security.W010` | Django 6.0+ sends no Content-Security-Policy: `ContentSecurityPolicyMiddleware` is missing, or `SECURE_CSP` and `SECURE_CSP_REPORT_ONLY` are both empty |
@@ -189,6 +259,11 @@ python manage.py check --deploy
 | `nai_security.W015` | Django 6.1+ with `SIGNED_COOKIE_LEGACY_SALT_FALLBACK` still on |
 | `nai_security.W016` | No MFA app (`allauth.mfa`, `django_otp`) is installed, or active staff accounts have no second factor |
 | `nai_security.W017` | No `500.html` template and no `handler500`, so errors show Django's bare page |
+| `nai_security.W018` | `captcha_enabled` with the Turnstile provider but no `NAI_SECURITY_TURNSTILE_SECRET_KEY` |
+| `nai_security.W019` | `notify_on_auto_block`, `auto_response_enabled` or `unverified_expiry_enabled` is on but no notification channel is set, so every alert is dropped |
+| `nai_security.W020` | `mx_check_enabled` without dnspython (`nai-security[dns]`) |
+| `nai_security.W021` | `NAI_SECURITY_PROTECTED_ACCOUNT_CHECK`, `NAI_SECURITY_EMAIL_VERIFIED_CHECK` or `NAI_SECURITY_CAPTCHA_PROVIDER` cannot be imported |
+| `nai_security.W022` | `unverified_expiry_enabled` without django-allauth or `NAI_SECURITY_EMAIL_VERIFIED_CHECK`, so nothing expires |
 
 `W005` and `W006` do inspect settings, but ones Django's own checks miss: `security.W020` fires only
 when `ALLOWED_HOSTS` is **empty**, so `['*']` — the configuration that actually enables host-header
@@ -266,7 +341,7 @@ predecessor is gone, including the first one.
 
 | Setting | Signs with | Needs |
 | --- | --- | --- |
-| `NAI_SECURITY_LOG_MLDSA_SEED` | ML-DSA-65 (FIPS 204, post-quantum); anyone with the public key can verify | `pip install "nai-security[pq]"` (cryptography 48+ with OpenSSL 3.5+, which the PyPI wheels bundle) |
+| `NAI_SECURITY_LOG_MLDSA_SEED` | ML-DSA-65 (FIPS 204, post-quantum); anyone with the public key can verify | `pip install "nai-security[pq]"` (cryptography 50+ with OpenSSL 3.5+, which the PyPI wheels bundle) |
 | `NAI_SECURITY_LOG_SIGNING_KEY` | HMAC-SHA256; only holders of the key can verify | nothing extra; at least 32 characters |
 
 ```bash
@@ -275,7 +350,7 @@ python -c "import secrets; print(secrets.token_urlsafe(48))"    # NAI_SECURITY_L
 python manage.py seal_security_log --public-key                # publish this for auditors
 ```
 
-Set one of them in `.env`, never in code. With both set, new seals use ML-DSA and both verify, so you can
+Set one of them in `.env` and leave the other empty; never put either in code. With both set, new seals use ML-DSA and both verify, so you can
 move from HMAC to ML-DSA without losing the old seals. `verify_security_log --public-key <hex>` uses that key
 alone and rejects HMAC seals: a key that sits on the app host can forge those.
 
@@ -309,8 +384,8 @@ What it does not cover:
 `BlockedNetwork` holds CIDR blocks (`/8` and wider for IPv4, `/16` for IPv6 are refused). Sources: `manual`,
 `auto` (IPv6 auto-blocks), `spamhaus` and `tor`. Turning a feed off stops its rows blocking at once and the next
 sync deletes them. A feed is refused whole when it holds a private or over-broad range or fewer entries than
-expected; entries covering a whitelisted IP or approved proxy are dropped. Each feed is fetched at most once an
-hour. Spamhaus DROP data is © The Spamhaus Project, free for this use.
+expected; entries covering a whitelisted IP or approved proxy are dropped. Each feed is fetched at most once per
+`NAI_SECURITY_FEED_REFETCH_SECONDS` (an hour recommended). Spamhaus DROP data is © The Spamhaus Project, free for this use.
 
 ## Crawlers
 
@@ -331,7 +406,7 @@ verified crawler is never auto-blocked.
   for your app to prompt a change. `nai_security.pwned.PwnedPasswordValidator` in `AUTH_PASSWORD_VALIDATORS`
   refuses a breached password at signup and change. The API being down never blocks a login.
 - `flag_hosting_logins` marks logins from hosting networks suspicious; `hosting_blocked_paths` (one prefix a
-  line) refuses hosting traffic on those paths. Both need the ASN database.
+  line) refuses hosting traffic on those paths. Both need the ASN database at `NAI_SECURITY_GEOIP_ASN_PATH`.
 
 ## Honeypots
 
@@ -362,7 +437,7 @@ urlpatterns = [
 ]
 ```
 
-Point `report-uri` (and a `report-to` endpoint) at `/security/csp-report/`. Reports over 64 KB or past the
+Point `report-uri` (and a `report-to` endpoint) at `/security/csp-report/`. Reports over `NAI_SECURITY_CSP_REPORT_MAX_BYTES` (64 KB recommended) or past the
 hourly cap are refused; each violation is logged as `CSP_VIOLATION`. Any page can send reports in a visitor's
 name, so `CSP_VIOLATION`, `CHALLENGE_PASSED`, `PWNED_PASSWORD` and `HONEYPOT_CROSS_SITE` never count toward an
 auto-block.
@@ -398,8 +473,8 @@ See [[Axes-Integration]].
 Use django-ratelimit decorators/middleware as usual — they are not replaced.
 
 `RateLimitLoggingMiddleware` does two things: it **enforces** the active `RateLimitRule` rows (per
-client IP, fixed window, longest matching path prefix wins, **429** past the limit) before the view
-runs, and it **logs** when `request.limited` is true after it. A request it denies never reaches the
+client IP, signed-in user or header value, fixed or sliding window, longest matching path prefix wins,
+**429** past the limit) before the view runs, and it **logs** when `request.limited` is true after it. A request it denies never reaches the
 view, so django-ratelimit cannot count or 429 the same request a second time. Exempt paths, loopback
 clients, `WhitelistedIP`, and `WhitelistedUser` with `rate_limit` or `all` are never limited.
 

@@ -27,6 +27,11 @@ class SecurityLog(models.Model):
         ('HOSTING_BLOCK', 'Blocked - Hosting Network'),
         ('CSP_VIOLATION', 'Content-Security-Policy Report'),
         ('CHALLENGE_PASSED', 'Turnstile Challenge Passed'),
+        ('SIGNUP_VELOCITY', 'Signup Velocity Limit Reached'),
+        ('CAPTCHA_FAIL', 'CAPTCHA Verification Failed'),
+        ('ACCOUNT_FLAGGED', 'Account Flagged'),
+        ('ACCOUNT_AUTO_LOCKED', 'Account Auto-Locked'),
+        ('AUTO_RESPONSE_TRIPPED', 'Auto-Response Circuit Breaker Tripped'),
     ]
 
     SEVERITY_CHOICES = [
@@ -87,6 +92,11 @@ class SecurityLog(models.Model):
             'HOSTING_BLOCK': 'low',
             'CSP_VIOLATION': 'low',
             'CHALLENGE_PASSED': 'low',
+            'SIGNUP_VELOCITY': 'high',
+            'CAPTCHA_FAIL': 'medium',
+            'ACCOUNT_FLAGGED': 'medium',
+            'ACCOUNT_AUTO_LOCKED': 'high',
+            'AUTO_RESPONSE_TRIPPED': 'critical',
         }
 
         return cls.objects.create(

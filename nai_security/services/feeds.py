@@ -5,6 +5,7 @@ import json
 import logging
 
 import requests
+from django.conf import settings
 from django.db import transaction
 
 from ..cache import cache
@@ -17,15 +18,18 @@ logger = logging.getLogger(__name__)
 SPAMHAUS_URLS = ('https://www.spamhaus.org/drop/drop_v4.json', 'https://www.spamhaus.org/drop/drop_v6.json')
 TOR_URL = 'https://check.torproject.org/torbulkexitlist'
 MIN_ENTRIES = {'spamhaus': 500, 'tor': 100}
-REFETCH_SECONDS = 3600
 
 
 class FeedRejected(ValueError):
     pass
 
 
+def feed_timeout() -> float:
+    return float(settings.NAI_SECURITY_FEED_TIMEOUT)
+
+
 def _get(url: str) -> str:
-    response = requests.get(url, timeout=30, headers={'User-Agent': 'nai-security'})
+    response = requests.get(url, timeout=feed_timeout(), headers={'User-Agent': 'nai-security'})
     response.raise_for_status()
     return response.text
 
@@ -79,7 +83,8 @@ def sync_feed(source: str, enabled: bool, fetch) -> dict:
             bump_index('blocked')
         return {'status': 'disabled', 'removed': removed}
     # Fair use: both feeds change a few times a day at most.
-    if not cache.add(f"sec_feed_fetch:{source}", 1, REFETCH_SECONDS):
+    refetch = int(settings.NAI_SECURITY_FEED_REFETCH_SECONDS)
+    if not cache.add(f"sec_feed_fetch:{source}", 1, refetch):
         return {'status': 'too_soon'}
     try:
         return replace_source(source, validate(source, fetch()))

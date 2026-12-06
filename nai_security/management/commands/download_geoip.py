@@ -6,18 +6,12 @@ from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
 from nai_security import maxmind
-from nai_security.asn import asn_db_path
 from nai_security.utils import resolve_geoip_db_path
 
 
 class Command(BaseCommand):
     help = 'Download a MaxMind GeoLite2 database (Country, or ASN for hosting checks)'
 
-    # Pinned: `latest` is a moving target, so a build is not reproducible and the
-    # bytes cannot be checksummed in advance. DEFAULT_SHA256 belongs to this tag
-    # only — change one and you must change the other.
-    DEFAULT_RELEASE = "2026.09.01"
-    DEFAULT_SHA256 = "7e5e06e029f44384ea9a6f086b20b6a09614922b9161de69b90a2598cf14225b"
     URL_TEMPLATE = "https://github.com/P3TERX/GeoLite.mmdb/releases/download/{release}/GeoLite2-Country.mmdb"
 
     def add_arguments(self, parser):
@@ -41,19 +35,13 @@ class Command(BaseCommand):
                 "Set NAI_SECURITY_MAXMIND_ACCOUNT_ID and NAI_SECURITY_MAXMIND_LICENSE_KEY (free account)."
             )
         )
-        release = (
-            options.get('release') or getattr(settings, 'NAI_SECURITY_GEOIP_RELEASE', None) or self.DEFAULT_RELEASE
-        )
-        expected = (
-            options.get('sha256')
-            or getattr(settings, 'NAI_SECURITY_GEOIP_SHA256', None)
-            or (self.DEFAULT_SHA256 if release == self.DEFAULT_RELEASE else None)
-        )
-
-        output_path = options.get('output') or getattr(settings, 'GEOIP_PATH', None)
-        output_path = resolve_geoip_db_path(output_path)
-        if not output_path:
-            output_path = os.path.join(settings.BASE_DIR, 'geoip', 'GeoLite2-Country.mmdb')
+        release = options.get('release') or settings.NAI_SECURITY_GEOIP_RELEASE
+        if not release:
+            raise CommandError("Set NAI_SECURITY_GEOIP_RELEASE or pass --release.")
+        # The settings checksum belongs to the settings release only.
+        pinned = release == settings.NAI_SECURITY_GEOIP_RELEASE
+        expected = options.get('sha256') or (settings.NAI_SECURITY_GEOIP_SHA256 if pinned else None)
+        output_path = self._target('Country', options.get('output'))
 
         output_dir = os.path.dirname(output_path)
         if output_dir:
@@ -84,12 +72,17 @@ class Command(BaseCommand):
             self.style.SUCCESS(f"Installed {output_path} ({os.path.getsize(output_path)} bytes, sha256 {digest})")
         )
 
-    def _from_maxmind(self, edition, auth, output_path):
+    def _target(self, edition, output):
         if edition == 'ASN':
-            output_path = output_path or asn_db_path() or os.path.join(settings.BASE_DIR, 'geoip', 'GeoLite2-ASN.mmdb')
+            path, setting = output or settings.NAI_SECURITY_GEOIP_ASN_PATH, 'NAI_SECURITY_GEOIP_ASN_PATH'
         else:
-            output_path = resolve_geoip_db_path(output_path or getattr(settings, 'GEOIP_PATH', None))
-            output_path = output_path or os.path.join(settings.BASE_DIR, 'geoip', 'GeoLite2-Country.mmdb')
+            path, setting = resolve_geoip_db_path(output or settings.GEOIP_PATH), 'GEOIP_PATH'
+        if not path:
+            raise CommandError(f"Set {setting} or pass --output.")
+        return path
+
+    def _from_maxmind(self, edition, auth, output_path):
+        output_path = self._target(edition, output_path)
         os.makedirs(os.path.dirname(output_path) or '.', exist_ok=True)
         self.stdout.write(f"Downloading GeoLite2-{edition} from MaxMind to {output_path}")
         archive, staging = f"{output_path}.tar.gz", f"{output_path}.download"
@@ -107,7 +100,7 @@ class Command(BaseCommand):
 
     def _fetch(self, url, staging):
         sha256 = hashlib.sha256()
-        with urllib.request.urlopen(url, timeout=120) as response, open(staging, 'wb') as handle:  # noqa: S310
+        with urllib.request.urlopen(url, timeout=maxmind.download_timeout()) as response, open(staging, 'wb') as handle:  # noqa: S310
             for chunk in iter(lambda: response.read(1 << 20), b''):
                 sha256.update(chunk)
                 handle.write(chunk)

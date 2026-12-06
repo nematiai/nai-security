@@ -1,7 +1,12 @@
+from importlib.util import find_spec
+from unittest import skipUnless
+
 from django.core.exceptions import ImproperlyConfigured
 from django.test import SimpleTestCase, override_settings
 
 from nai_security.log_signing import HmacSigner, MldsaSigner, get_signer, get_verifiers
+
+needs_pq = skipUnless(find_spec('cryptography') is not None, 'needs nai-security[pq]')
 
 KEY = 'k' * 32
 SEED = '11' * 32
@@ -22,6 +27,7 @@ class HmacSignerTest(SimpleTestCase):
             HmacSigner('short')
 
 
+@needs_pq
 class MldsaSignerTest(SimpleTestCase):
     def test_the_public_key_alone_verifies(self):
         signer = MldsaSigner(seed_hex=SEED)
@@ -45,6 +51,7 @@ class MldsaSignerTest(SimpleTestCase):
 
 
 class SelectionTest(SimpleTestCase):
+    @needs_pq
     @override_settings(NAI_SECURITY_LOG_MLDSA_SEED=SEED, NAI_SECURITY_LOG_SIGNING_KEY=KEY)
     def test_ml_dsa_wins_when_both_keys_are_set(self):
         self.assertEqual(get_signer().algorithm, 'ml-dsa-65')
@@ -58,6 +65,7 @@ class SelectionTest(SimpleTestCase):
         with self.assertRaisesMessage(ImproperlyConfigured, 'NAI_SECURITY_LOG_MLDSA_SEED'):
             get_signer()
 
+    @needs_pq
     @override_settings(NAI_SECURITY_LOG_SIGNING_KEY=KEY)
     def test_a_given_public_key_is_the_only_verifier(self):
         public = MldsaSigner(seed_hex=SEED).public_key_hex()

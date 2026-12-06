@@ -22,6 +22,12 @@ from .checks_hardening import (  # noqa: F401
 )
 from .checks_jwt import check_quantum_vulnerable_jwt  # noqa: F401
 from .checks_perimeter import check_geoip_database, check_trusted_proxy_depth  # noqa: F401
+from .checks_signup import (  # noqa: F401
+    check_account_hooks,
+    check_captcha_secret,
+    check_mx_dependency,
+    check_notification_channel,
+)
 from .paths import is_dangerous_path
 
 DEFAULT_ADMIN_ROUTES = ("admin/", "django-admin/")

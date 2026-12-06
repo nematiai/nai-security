@@ -6,6 +6,7 @@ import json
 import logging
 from datetime import timedelta
 
+from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.db.models import Max, Q
 from django.utils import timezone
@@ -34,7 +35,7 @@ class SealChainRolledBack(Exception):
 def _chain(digest: str, first_id: int, last_id: int) -> tuple[str, int]:
     state, count = bytes.fromhex(digest), 0
     rows = SecurityLog.objects.filter(id__range=(first_id, last_id)).order_by("id").values_list(*FIELDS)
-    for row in rows.iterator(chunk_size=2000):
+    for row in rows.iterator(chunk_size=int(settings.NAI_SECURITY_LOG_SEAL_CHUNK_SIZE)):
         state = hashlib.sha256(state + json.dumps(row, default=str, separators=(",", ":")).encode()).digest()
         count += 1
     return state.hex(), count

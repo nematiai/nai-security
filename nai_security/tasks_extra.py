@@ -1,6 +1,6 @@
 import logging
 
-from .tasks import shared_task
+from ._celery import shared_task
 
 logger = logging.getLogger(__name__)
 
@@ -31,3 +31,11 @@ def remove_edge_rule(rule_id):
     from .edge import delete_rule
 
     return {'removed': delete_rule(rule_id)}
+
+
+@shared_task(name='security.flush_block_counts')
+def flush_block_counts():
+    """Persist buffered BlockedUserAgent / RateLimitRule block counts. Run every 15 minutes."""
+    from .block_counts import flush_block_counts as flush
+
+    return {'flushed': flush()}

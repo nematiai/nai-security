@@ -12,10 +12,6 @@ from nai_security.utils import (
     resolve_geoip_db_path,
 )
 
-# ------------------------------------------------------------------
-# get_client_ip
-# ------------------------------------------------------------------
-
 
 class IsLocalRequestTest(TestCase):
     """A loopback peer is only local if no proxy forwarded the request."""
@@ -71,11 +67,6 @@ class ResolveGeoipDbPathTest(TestCase):
             )
 
 
-# ------------------------------------------------------------------
-# get_country_from_ip
-# ------------------------------------------------------------------
-
-
 class GetCountryFromIPTest(TestCase):
     def setUp(self):
         cache.clear()
@@ -111,8 +102,15 @@ class GetCountryFromIPTest(TestCase):
 
         result = get_country_from_ip('8.8.4.4')
         self.assertEqual(result, 'DE')
-        # Should be cached
         self.assertEqual(cache.get('geoip_country:8.8.4.4'), 'DE')
+
+    @override_settings(NAI_SECURITY_GEOIP_CACHE_SECONDS=7)
+    @patch('nai_security.utils.get_geoip_reader')
+    def test_the_cache_time_is_a_setting(self, mock_get_reader):
+        mock_get_reader.return_value.country.return_value.country.iso_code = 'DE'
+        with patch('nai_security.utils.cache', wraps=cache) as spy:
+            get_country_from_ip('8.8.4.4')
+        spy.set.assert_called_once_with('geoip_country:8.8.4.4', 'DE', 7)
 
     @patch('nai_security.utils.get_geoip_reader')
     def test_lookup_exception_returns_none_and_caches(self, mock_get_reader):

@@ -11,6 +11,7 @@ from ..crawlers import VERIFIED_CRAWLERS
 from ..models import BlockedUserAgent, CrawlerRange, SecuritySettings
 from ..models.blocked_user_agent import UA_PATTERN_CACHE_KEY
 from ..networks import bump_index
+from .feeds import feed_timeout
 
 logger = logging.getLogger(__name__)
 
@@ -48,7 +49,7 @@ def sync_ai_crawlers() -> dict:
     if not row.sync_ai_crawlers:
         return {'status': 'disabled'}
     try:
-        response = requests.get(AI_ROBOTS_URL, timeout=30)
+        response = requests.get(AI_ROBOTS_URL, timeout=feed_timeout())
         response.raise_for_status()
         listed = {name: classify(str(info.get('function', ''))) for name, info in response.json().items()
                   if not name.startswith('__') and len(name) >= 4}  # fmt: skip
@@ -91,7 +92,7 @@ def sync_crawler_ranges() -> dict:
     results: dict[str, int | str] = {}
     for crawler, (url, _) in VERIFIED_CRAWLERS.items():
         try:
-            response = requests.get(url, timeout=30)
+            response = requests.get(url, timeout=feed_timeout())
             response.raise_for_status()
             nets = _prefixes(response.json())
         except (requests.RequestException, ValueError, TypeError, AttributeError) as exc:

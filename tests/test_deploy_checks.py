@@ -18,10 +18,10 @@ def _ids(warnings):
 
 
 class PerimeterDeployCheckTest(TestCase):
-    def test_warns_when_trust_proxy_headers_is_unset(self):
+    def test_warns_when_trust_proxy_headers_is_zero(self):
         result = check_trusted_proxy_depth(None)
         self.assertEqual(_ids(result), ['nai_security.W007'])
-        self.assertIn('unset', result[0].msg)
+        self.assertIn('is 0,', result[0].msg)
 
     @override_settings(
         NAI_SECURITY_TRUST_PROXY_HEADERS=1,
@@ -30,11 +30,10 @@ class PerimeterDeployCheckTest(TestCase):
     def test_silent_when_set_to_a_proxy_count(self):
         self.assertEqual(check_trusted_proxy_depth(None), [])
 
-    @override_settings(NAI_SECURITY_TRUST_PROXY_HEADERS=1)
+    @override_settings(NAI_SECURITY_TRUST_PROXY_HEADERS=1, NAI_SECURITY_APPROVED_PROXIES=[])
     def test_warns_when_a_proxy_count_has_no_approved_proxy_list(self):
-        """A count alone still takes the chain from whatever peer arrives; without a
-        list only loopback and private ranges are approved, which silently drops a
-        public load balancer to resolving every client as itself."""
+        """A count with no approved network honours no forwarded chain at all, so
+        every client silently resolves to the proxy in front of the app."""
         result = check_trusted_proxy_depth(None)
         self.assertEqual(_ids(result), ['nai_security.W007'])
         self.assertIn('NAI_SECURITY_APPROVED_PROXIES', result[0].msg)

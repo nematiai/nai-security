@@ -2,7 +2,6 @@
 workers cannot lose each other's counts: a read-modify-write dict did, under exactly the load
 these detectors exist for."""
 
-import hashlib
 import logging
 
 from django.contrib.auth import get_user_model
@@ -10,7 +9,7 @@ from django.contrib.auth.signals import user_login_failed
 from django.dispatch import receiver
 
 from .alerts import send_alert
-from .cache import cache, distinct
+from .cache import cache, distinct, key_digest
 from .models import SecurityLog, SecuritySettings
 from .networks import ip_group
 from .services.auto_blocker import AutoBlocker
@@ -22,10 +21,6 @@ logger = logging.getLogger(__name__)
 def _username(credentials) -> str:
     keys = ('username', 'email', get_user_model().USERNAME_FIELD)
     return next((str(credentials[k]) for k in keys if credentials.get(k)), '').strip().lower()
-
-
-def _digest(value: str) -> str:
-    return hashlib.sha256(value.encode()).hexdigest()[:16]
 
 
 @receiver(user_login_failed)
@@ -41,7 +36,7 @@ def block_username_spray(sender, credentials, request=None, **kwargs):
             return
         ip_address = get_client_ip(request)
         minutes = settings.auto_block_spray_window_minutes
-        seen = distinct(f"sec_spray:{ip_group(ip_address)}", _digest(username), minutes * 60)
+        seen = distinct(f"sec_spray:{ip_group(ip_address)}", key_digest(username), minutes * 60)
         if seen >= settings.auto_block_spray_usernames:
             AutoBlocker.block_ip(ip_address, f"Username spray: {seen} usernames in {minutes} min", seen)
     except Exception:
@@ -59,9 +54,9 @@ def detect_credential_stuffing(sender, credentials, request=None, **kwargs):
         if not settings.credential_stuffing_ips or not username:
             return
         window = settings.credential_stuffing_window_minutes * 60
-        scope = f"sec_stuff:{_digest(username)}"
+        scope = f"sec_stuff:{key_digest(username)}"
         ip_address = get_client_ip(request)
-        sources = distinct(scope, _digest(ip_group(ip_address)), window)
+        sources = distinct(scope, key_digest(ip_group(ip_address)), window)
         if sources < settings.credential_stuffing_ips or not cache.add(f"{scope}:alerted", 1, window):
             return
         details = f"{sources} IPs failed logins for one account in {settings.credential_stuffing_window_minutes} min"

@@ -13,13 +13,14 @@ class AlertTest(TestCase):
     """notify_on_auto_block, notification_email and telegram_notifications were admin fields no code read."""
 
     def setUp(self):
-        eager = mock.patch('nai_security.tasks.send_security_alert.delay', side_effect=deliver)
+        eager = mock.patch('nai_security.tasks.send_security_alert.delay', side_effect=deliver, create=True)
         eager.start()
         self.addCleanup(eager.stop)
 
     def test_a_broker_outage_still_delivers_inline(self):
         set_security(notification_email='sec@example.com')
-        with mock.patch('nai_security.tasks.send_security_alert.delay', side_effect=OSError('broker down')):
+        broker_down = OSError('broker down')
+        with mock.patch('nai_security.tasks.send_security_alert.delay', side_effect=broker_down, create=True):
             send_alert('subject', 'body')
         self.assertEqual(len(mail.outbox), 1)
 
@@ -40,7 +41,8 @@ class AlertTest(TestCase):
         set_security(notification_email='sec@example.com')
         for n in range(5):
             send_alert(f"alert {n}", 'body')
-        self.assertEqual(len(mail.outbox), 2)
+        self.assertEqual(len(mail.outbox), 3)
+        self.assertEqual(mail.outbox[2].subject, '[nai-security] Alert cap reached')
 
     @override_settings(NAI_SECURITY_TELEGRAM_BOT_TOKEN='123:SECRET', NAI_SECURITY_TELEGRAM_CHAT_ID='42')
     def test_telegram_gets_the_alert(self):
@@ -48,6 +50,18 @@ class AlertTest(TestCase):
         with mock.patch('nai_security.alerts.requests.post', return_value=FakeResponse({})) as post:
             self.assertEqual(deliver('subject', 'body'), ['telegram'])
         self.assertEqual(post.call_args.kwargs['json'], {'chat_id': '42', 'text': 'subject\nbody'})
+        self.assertEqual(post.call_args.kwargs['timeout'], 10)
+
+    @override_settings(
+        NAI_SECURITY_TELEGRAM_BOT_TOKEN='123:SECRET',
+        NAI_SECURITY_TELEGRAM_CHAT_ID='42',
+        NAI_SECURITY_TELEGRAM_TIMEOUT=3,
+    )
+    def test_the_telegram_timeout_is_a_setting(self):
+        set_security(telegram_notifications=True)
+        with mock.patch('nai_security.alerts.requests.post', return_value=FakeResponse({})) as post:
+            deliver('subject', 'body')
+        self.assertEqual(post.call_args.kwargs['timeout'], 3)
 
     @override_settings(NAI_SECURITY_TELEGRAM_BOT_TOKEN='123:SECRET', NAI_SECURITY_TELEGRAM_CHAT_ID='42')
     def test_a_telegram_failure_never_logs_the_token(self):

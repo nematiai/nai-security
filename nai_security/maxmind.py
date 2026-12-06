@@ -10,14 +10,19 @@ DOWNLOAD_URL = 'https://download.maxmind.com/geoip/databases/GeoLite2-{edition}/
 
 
 def credentials() -> tuple[str, str] | None:
-    account = str(getattr(settings, 'NAI_SECURITY_MAXMIND_ACCOUNT_ID', '') or '')
-    key = getattr(settings, 'NAI_SECURITY_MAXMIND_LICENSE_KEY', '') or ''
+    account, key = str(settings.NAI_SECURITY_MAXMIND_ACCOUNT_ID), settings.NAI_SECURITY_MAXMIND_LICENSE_KEY
     return (account, key) if account and key else None
+
+
+def download_timeout() -> float:
+    return float(settings.NAI_SECURITY_GEOIP_DOWNLOAD_TIMEOUT)
 
 
 def _get(edition: str, suffix: str, auth, stream=False):
     # requests drops the Authorization header on the redirect to the storage host; urllib would not.
-    response = requests.get(DOWNLOAD_URL.format(edition=edition, suffix=suffix), auth=auth, timeout=120, stream=stream)
+    response = requests.get(
+        DOWNLOAD_URL.format(edition=edition, suffix=suffix), auth=auth, timeout=download_timeout(), stream=stream
+    )
     response.raise_for_status()
     return response
 

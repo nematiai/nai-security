@@ -2,6 +2,7 @@ from django.contrib import admin
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
 
+from ..block_counts import UA_KEY, buffered
 from ..models import (
     BlockedCountry,
     BlockedDomain,
@@ -22,7 +23,7 @@ if resources is not None:
     class BlockedDomainResource(resources.ModelResource):
         class Meta:
             model = BlockedDomain
-            fields = ("id", "domain", "domain_type", "reason", "is_active", "created_at")
+            fields = ("id", "domain", "domain_type", "include_subdomains", "reason", "is_active", "created_at")
             import_id_fields = ("domain",)
 else:
     BlockedEmailResource = None  # type: ignore[misc, assignment]
@@ -81,8 +82,8 @@ class BlockedEmailAdmin(*IMPORT_EXPORT_BASES):  # type: ignore[misc]
 @admin.register(BlockedDomain)
 class BlockedDomainAdmin(*IMPORT_EXPORT_BASES):  # type: ignore[misc]
     resource_class = BlockedDomainResource
-    list_display = ["domain", "domain_type", "is_active", "is_auto_synced", "created_at"]
-    list_filter = ["is_active", "is_auto_synced", "domain_type", "created_at"]
+    list_display = ["domain", "domain_type", "include_subdomains", "is_active", "is_auto_synced", "created_at"]
+    list_filter = ["is_active", "include_subdomains", "is_auto_synced", "domain_type", "created_at"]
     search_fields = ["domain", "reason"]
     list_editable = ["is_active"]
     ordering = ["domain"]
@@ -90,11 +91,15 @@ class BlockedDomainAdmin(*IMPORT_EXPORT_BASES):  # type: ignore[misc]
 
 @admin.register(BlockedUserAgent)
 class BlockedUserAgentAdmin(ModelAdmin):
-    list_display = ["pattern_short", "block_type", "category", "is_active", "block_count", "is_auto_synced"]
+    list_display = ["pattern_short", "block_type", "category", "is_active", "blocks", "is_auto_synced"]
     list_filter = ["is_active", "is_auto_synced", "category", "block_type"]
     search_fields = ["pattern", "description"]
     list_editable = ["is_active"]
     ordering = ["-block_count"]
+
+    @admin.display(description="Blocks", ordering="block_count")
+    def blocks(self, obj):
+        return obj.block_count + buffered(UA_KEY, obj.pk)
 
     @admin.display(description="Pattern")
     def pattern_short(self, obj):

@@ -2,9 +2,10 @@ from datetime import timedelta
 
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.utils import timezone
 
+from nai_security import networks
 from nai_security.models import BlockedIP, BlockedNetwork, CrawlerRange, SecuritySettings, WhitelistedIP
 from nai_security.networks import NetworkIndex, blocked_network, ip_group
 from nai_security.services.auto_blocker import AutoBlocker
@@ -25,6 +26,20 @@ class NetworkIndexTest(TestCase):
         index = NetworkIndex([('203.0.0.0/16', 'auto', None), ('203.0.113.0/24', 'hard', None)])
         self.assertEqual(index.match('203.0.113.5'), 'hard')
         self.assertEqual(index.match('203.0.5.5'), 'auto')
+
+    def test_the_index_max_age_is_a_setting(self):
+        loads = []
+        self.addCleanup(networks._memo.pop, 'max-age', None)
+
+        def load():
+            loads.append(1)
+            return []
+
+        networks.cached_index('max-age', load)
+        networks.cached_index('max-age', load)
+        with override_settings(NAI_SECURITY_NETWORK_INDEX_MAX_AGE=0):
+            networks.cached_index('max-age', load)
+        self.assertEqual(len(loads), 2)
 
     def test_ip_group_is_the_v6_64_and_the_v4_address(self):
         self.assertEqual(ip_group('2001:db8:1:2:3:4:5:6'), '2001:db8:1:2::/64')

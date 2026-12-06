@@ -1,19 +1,6 @@
 import logging
 
-
-def passthrough_task(*args, **kwargs):
-    """Stands in for celery.shared_task when Celery is not installed."""
-
-    def decorator(func):
-        return func
-
-    return decorator(args[0]) if args and callable(args[0]) else decorator
-
-
-try:
-    from celery import shared_task
-except ImportError:
-    shared_task = passthrough_task
+from ._celery import passthrough_task, shared_task  # noqa: F401
 
 logger = logging.getLogger(__name__)
 
@@ -52,17 +39,20 @@ def cleanup_expired_blocks():
 
 
 @shared_task(name='security.cleanup_security_logs')
-def cleanup_security_logs(batch_size=5000):
+def cleanup_security_logs(batch_size=None):
     """Delete security logs past the retention window.
     Run daily.
     """
     from datetime import timedelta
 
+    from django.conf import settings
     from django.utils import timezone
 
     from .log_seal import prunable
     from .models import SecurityLog, SecuritySettings
 
+    if batch_size is None:
+        batch_size = int(settings.NAI_SECURITY_LOG_CLEANUP_BATCH)
     try:
         days = SecuritySettings.get_settings().log_retention_days
         if not days:
@@ -137,4 +127,5 @@ def generate_security_report():
         return {'error': str(e)}
 
 
-from .tasks_extra import push_edge_blocks, remove_edge_rule, send_security_alert  # noqa: F401
+from .tasks_extra import flush_block_counts, push_edge_blocks, remove_edge_rule, send_security_alert  # noqa: F401
+from .tasks_response import expire_unverified_accounts, sweep_account_risk  # noqa: F401

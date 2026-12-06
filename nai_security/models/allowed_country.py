@@ -2,7 +2,7 @@ from django.db import models
 from django.db.models.signals import post_delete
 from django.dispatch import receiver
 
-from ..cache import cache
+from ..cache import cache, rule_cache_seconds
 
 ALLOWED_COUNTRY_CACHE_KEY = "sec_allowed_countries"
 
@@ -76,7 +76,7 @@ class AllowedCountry(models.Model):
         codes = cache.get(ALLOWED_COUNTRY_CACHE_KEY)
         if codes is None:
             codes = list(cls.objects.filter(is_active=True).values_list('code', flat=True))
-            cache.set(ALLOWED_COUNTRY_CACHE_KEY, codes, 300)
+            cache.set(ALLOWED_COUNTRY_CACHE_KEY, codes, rule_cache_seconds())
         return codes
 
     @classmethod

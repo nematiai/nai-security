@@ -5,6 +5,7 @@ import hashlib
 import logging
 
 import requests
+from django.conf import settings
 from django.contrib.auth.signals import user_logged_in
 from django.core.exceptions import ValidationError
 from django.dispatch import receiver
@@ -27,7 +28,9 @@ def breach_count(digest: str) -> int | None:
     prefix, suffix = digest[:5], digest[5:]
     try:
         response = requests.get(
-            RANGE_URL.format(prefix=prefix), headers={'Add-Padding': 'true', 'User-Agent': 'nai-security'}, timeout=3
+            RANGE_URL.format(prefix=prefix),
+            headers={'Add-Padding': 'true', 'User-Agent': 'nai-security'},
+            timeout=float(settings.NAI_SECURITY_PWNED_TIMEOUT),
         )
         response.raise_for_status()
     except requests.RequestException:

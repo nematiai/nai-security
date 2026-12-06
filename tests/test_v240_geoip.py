@@ -6,11 +6,12 @@ import tempfile
 from unittest import mock
 
 from django.contrib.auth.signals import user_logged_in
+from django.core.cache import cache
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import RequestFactory, TestCase, override_settings
 
-from nai_security.asn import hosting_asns, is_hosting_ip
+from nai_security.asn import get_asn, hosting_asns, is_hosting_ip
 from nai_security.models import LoginHistory, SecurityLog
 from tests._middleware_base import SecurityMiddlewareBaseTest, User
 from tests._v240 import FakeResponse, set_security
@@ -94,6 +95,12 @@ class MaxMindDownloadTest(TestCase):
         with open(self.target, 'rb') as handle:
             self.assertEqual(handle.read(), b'previous')
 
+    @override_settings(NAI_SECURITY_GEOIP_DOWNLOAD_TIMEOUT=9)
+    def test_the_download_timeout_is_a_setting(self):
+        with _maxmind(_archive()) as get:
+            call_command('download_geoip', output=self.target, stdout=io.StringIO())
+        self.assertEqual({c.kwargs['timeout'] for c in get.call_args_list}, {9})
+
     def test_asn_edition(self):
         target = os.path.join(self.tmp.name, 'GeoLite2-ASN.mmdb')
         with _maxmind(_archive('ASN')):
@@ -108,6 +115,13 @@ class NoCredentialsTest(TestCase):
 
 
 class HostingTest(SecurityMiddlewareBaseTest):
+    @override_settings(NAI_SECURITY_GEOIP_CACHE_SECONDS=0)
+    def test_the_asn_cache_time_follows_the_geoip_setting(self):
+        reader = mock.Mock(**{'asn.return_value.autonomous_system_number': 16509})
+        with mock.patch('nai_security.asn._get_reader', return_value=reader):
+            self.assertEqual(get_asn('3.3.3.3'), 16509)
+        self.assertIsNone(cache.get('geoip_asn:3.3.3.3'))
+
     def test_default_list_and_override(self):
         self.assertIn(16509, hosting_asns())
         with override_settings(NAI_SECURITY_HOSTING_ASNS=[1]):

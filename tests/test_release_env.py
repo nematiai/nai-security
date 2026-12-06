@@ -61,3 +61,59 @@ def test_publish_stops_when_pypi_cannot_be_asked(monkeypatch):
 
 def test_publish_allows_a_clean_tree_and_a_new_version(monkeypatch):
     _publishable(monkeypatch, "", 404)
+
+
+def test_a_folder_means_the_env_file_inside_it(tmp_path, monkeypatch):
+    (tmp_path / ".env").write_text("NAI_TEST_RELEASE_KEY='from-file'\n", encoding="utf-8")
+    monkeypatch.setenv("NAI_RELEASE_ENV_FILE", str(tmp_path))
+    monkeypatch.delenv("NAI_TEST_RELEASE_KEY", raising=False)
+    release_env.load_dotenv()
+    assert release_env.os.environ.pop("NAI_TEST_RELEASE_KEY") == "from-file"
+
+
+def test_a_missing_env_file_stops_the_release(tmp_path, monkeypatch):
+    monkeypatch.setenv("NAI_RELEASE_ENV_FILE", str(tmp_path / "nowhere"))
+    with pytest.raises(SystemExit, match="Release env file not found"):
+        release_env.load_dotenv()
+
+
+def test_the_release_needs_the_env_file_setting(monkeypatch):
+    monkeypatch.delenv("NAI_RELEASE_ENV_FILE", raising=False)
+    with pytest.raises(SystemExit, match="NAI_RELEASE_ENV_FILE is not set"):
+        release_env.load_dotenv()
+
+
+class _Json:
+    def __init__(self, payload):
+        self.payload = payload
+
+    def json(self):
+        return self.payload
+
+
+def test_the_release_prompt_shows_what_is_already_published(monkeypatch):
+    monkeypatch.setattr("requests.get", lambda *a, **k: _Json({"info": {"version": "2.3.0"}}))
+    completed = type("Completed", (), {"stdout": "v2.3.0\nv2.0.0\n"})
+    monkeypatch.setattr(release_env.subprocess, "run", lambda *a, **k: completed)
+    assert release_env.published_versions("nai-security") == "Latest on PyPI: 2.3.0\nLatest git tag: v2.3.0"
+
+
+def test_an_unreachable_pypi_does_not_stop_the_prompt(monkeypatch):
+    import requests
+
+    def down(*args, **kwargs):
+        raise requests.ConnectionError
+
+    monkeypatch.setattr("requests.get", down)
+    completed = type("Completed", (), {"stdout": ""})
+    monkeypatch.setattr(release_env.subprocess, "run", lambda *a, **k: completed)
+    assert "unknown" in release_env.published_versions("nai-security")
+
+
+def test_publishing_refuses_a_run_without_a_person_at_a_terminal(monkeypatch):
+    monkeypatch.setattr(release_env.sys.stdin, "isatty", lambda: False, raising=False)
+    for command in ("release", "publish", "build-pip", "bump", "check"):
+        with pytest.raises(SystemExit, match="maintainer's own terminal"):
+            release_env.require_terminal(command)
+    release_env.require_terminal("version")
+    release_env.require_terminal("build")

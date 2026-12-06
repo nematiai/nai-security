@@ -20,6 +20,8 @@ PAGE_META = {
     "Installation.md": "Install nai-security, add middleware after AuthenticationMiddleware, configure GeoIP, and migrate.",
     "Configuration.md": "Django settings for nai-security: GEOIP_PATH, exempt paths, NAI_SECURITY_TRUST_PROXY_HEADERS, and admin SecuritySettings.",
     "Admin-Guide.md": "Manage blocked IPs, countries, emails, user agents, whitelist, login history, and SecuritySettings in Django admin.",
+    "Signup-Protection.md": "Signup velocity limits across every IP, server-side Turnstile CAPTCHA, and reserved and mail-less email domain checks for Django signups.",
+    "Automated-Account-Response.md": "Score Django accounts at signup, login and on a sweep, then alert or lock them behind dry-run, protected accounts and a circuit breaker.",
     "Axes-Integration.md": "Use DynamicAxesHandler so django-axes failure limits, cooloff, and attempt expiry are controlled from SecuritySettings.",
     "Whitelisting.md": "Exempt IPs and users from nai-security middleware and django-axes lockout.",
     "Management-Commands.md": "download_geoip and sync_security_lists management commands for nai-security.",

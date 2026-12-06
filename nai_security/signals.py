@@ -124,3 +124,5 @@ if apps.is_installed('axes'):
 
 else:
     logger.debug("django-axes not in INSTALLED_APPS, skipping signal registration")
+
+from .response import hooks  # noqa: F401  after LoginHistory's receiver, so a login is recorded first

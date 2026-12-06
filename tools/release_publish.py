@@ -16,6 +16,7 @@ from release_env import (
     current_version,
     load_dotenv,
     python_bin,
+    release_env_file,
     run,
     run_tests,
 )
@@ -48,9 +49,9 @@ def package_name() -> str:
 
 def get_pypi_token() -> str:
     load_dotenv()
-    token = os.environ.get("PYPI_TOKEN", "").strip()
+    token = os.environ["PYPI_TOKEN"].strip() if "PYPI_TOKEN" in os.environ else ""
     if not token:
-        raise SystemExit("PYPI_TOKEN missing. Add it to .env")
+        raise SystemExit(f"PYPI_TOKEN missing. Add it to {release_env_file()}")
     if not token.startswith("pypi-"):
         raise SystemExit("PYPI_TOKEN must start with 'pypi-'")
     return token

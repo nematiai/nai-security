@@ -3,6 +3,7 @@ import logging
 from django.utils import timezone
 
 from ..models import BlockedDomain, BlockedUserAgent, SecuritySettings
+from .feeds import feed_timeout
 
 logger = logging.getLogger(__name__)
 
@@ -15,7 +16,6 @@ def _record_sync_time() -> None:
 class DisposableDomainSync:
     """Sync disposable email domains from public lists."""
 
-    # Public sources for disposable email domains
     SOURCES = (
         'https://raw.githubusercontent.com/disposable-email-domains/disposable-email-domains/master/disposable_email_blocklist.conf',
     )
@@ -37,7 +37,7 @@ class DisposableDomainSync:
             try:
                 import requests
 
-                response = requests.get(source_url, timeout=30)
+                response = requests.get(source_url, timeout=feed_timeout())
                 response.raise_for_status()
 
                 domains = [
@@ -54,13 +54,10 @@ class DisposableDomainSync:
         if not all_domains:
             return {'status': 'no_data', 'added': 0}
 
-        # Get existing domains
         existing = set(BlockedDomain.objects.filter(is_auto_synced=True).values_list('domain', flat=True))
 
-        # Find new domains
         new_domains = all_domains - existing
 
-        # Bulk create new domains
         added = 0
         if new_domains:
             objs = [
@@ -92,7 +89,6 @@ class DisposableDomainSync:
 class BadBotSync:
     """Sync bad bot user agents from public lists."""
 
-    # Common bad bots to block
     DEFAULT_BAD_BOTS = (
         ('AhrefsBot', 'contains', 'scraper', 'SEO scraper'),
         ('SemrushBot', 'contains', 'scraper', 'SEO scraper'),
@@ -128,7 +124,6 @@ class BadBotSync:
         if not settings.sync_bad_bots:
             return {'status': 'disabled', 'added': 0}
 
-        # Get existing patterns
         existing = set(BlockedUserAgent.objects.filter(is_auto_synced=True).values_list('pattern', flat=True))
 
         added = 0

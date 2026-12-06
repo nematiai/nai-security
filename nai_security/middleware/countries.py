@@ -1,6 +1,6 @@
-"""Country verdicts for SecurityMiddleware, cached for 5 minutes."""
+"""Country verdicts for SecurityMiddleware, cached for NAI_SECURITY_RULE_CACHE_SECONDS."""
 
-from ..cache import cache
+from ..cache import cache, rule_cache_seconds
 
 
 def is_country_blocked(country_code: str) -> bool:
@@ -12,7 +12,7 @@ def is_country_blocked(country_code: str) -> bool:
     from ..models import BlockedCountry
 
     result = BlockedCountry.objects.filter(code=country_code, is_active=True).exists()
-    cache.set(cache_key, result, 300)
+    cache.set(cache_key, result, rule_cache_seconds())
     return result
 
 
@@ -25,7 +25,7 @@ def any_country_blocked() -> bool:
     from ..models import BlockedCountry
 
     result = BlockedCountry.objects.filter(is_active=True).exists()
-    cache.set(cache_key, result, 300)
+    cache.set(cache_key, result, rule_cache_seconds())
     return result
 
 

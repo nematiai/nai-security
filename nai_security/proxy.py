@@ -16,18 +16,6 @@ from django.conf import settings
 
 logger = logging.getLogger(__name__)
 
-# The topology this package documents: nginx or gunicorn on loopback, or a proxy
-# inside the private network. A proxy on a public address (a cloud LB, a CDN) is
-# exactly the case where the app is reachable directly too, so it must be named.
-DEFAULT_APPROVED_PROXIES = (
-    '127.0.0.0/8',
-    '::1/128',
-    '10.0.0.0/8',
-    '172.16.0.0/12',
-    '192.168.0.0/16',
-    'fc00::/7',
-)
-
 
 @lru_cache(maxsize=8)
 def _networks(entries: tuple[str, ...]) -> tuple:
@@ -40,24 +28,11 @@ def _networks(entries: tuple[str, ...]) -> tuple:
     return tuple(parsed)
 
 
-def configured_proxies() -> tuple | None:
-    """Networks from NAI_SECURITY_APPROVED_PROXIES, or None when it is unset.
-
-    A set-but-unparseable value returns (), approving nothing rather than quietly
-    reverting to the defaults the operator was overriding. W007 reports both.
-    """
-    configured = getattr(settings, 'NAI_SECURITY_APPROVED_PROXIES', None)
-    if not configured:
-        return None
-    if isinstance(configured, str):
-        configured = [configured]
-    return _networks(tuple(configured))
-
-
 def approved_proxies() -> tuple:
-    """The networks whose forwarded headers count: the setting, else the defaults."""
-    nets = configured_proxies()
-    return _networks(DEFAULT_APPROVED_PROXIES) if nets is None else nets
+    """The networks whose forwarded headers count, from NAI_SECURITY_APPROVED_PROXIES; a bare string is
+    one entry. An unparseable entry approves nothing, and W007 reports a list that approves no network."""
+    configured = settings.NAI_SECURITY_APPROVED_PROXIES
+    return _networks(tuple([configured] if isinstance(configured, str) else configured))
 
 
 def is_approved_proxy(ip_address: str) -> bool:

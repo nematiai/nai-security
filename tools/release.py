@@ -15,9 +15,11 @@ from release_env import (
     VERSION_RE,
     ask,
     ask_yes,
+    assert_publishable,
     current_version,
-    load_dotenv,
     prepend_upgrade_notes,
+    published_versions,
+    require_terminal,
     run_tests,
     set_version,
 )
@@ -25,6 +27,7 @@ from release_publish import (
     build_and_publish,
     build_artifacts,
     git_release,
+    package_name,
     publish_pypi,
     verify_pypi_token,
 )
@@ -44,11 +47,17 @@ def cmd_bump_only() -> None:
 
 def cmd_release() -> None:
     current = current_version()
-    print(f"Current version: {current}")
+    print(f"Current version in pyproject.toml: {current}")
+    print(published_versions(package_name()))
+    new_version = ask("Version to publish (semver X.Y.Z)", default="")
+    if not new_version:
+        raise SystemExit("Version is required.")
+    if not VERSION_RE.match(new_version):
+        raise SystemExit(f"Invalid version format: {new_version}")
+    assert_publishable(package_name(), new_version)
     print("Release checklist will ask before each major step.\n")
 
-    # Always verify API credentials first when PyPI upload is intended.
-    print("--- PyPI API check (first) ---")
+    print("--- PyPI API check ---")
     do_pypi = ask_yes("Upload to PyPI in this release?", default=True)
     if do_pypi:
         verify_pypi_token()
@@ -56,11 +65,6 @@ def cmd_release() -> None:
         print("Skipping PyPI token check (no upload requested).")
     print()
 
-    new_version = ask("New version (semver X.Y.Z)", default="")
-    if not new_version:
-        raise SystemExit("Version is required.")
-    if not VERSION_RE.match(new_version):
-        raise SystemExit(f"Invalid version format: {new_version}")
     if new_version == current:
         if not ask_yes(f"Version is already {current}. Continue without bump?", default=False):
             raise SystemExit("Aborted.")
@@ -127,9 +131,9 @@ def cmd_release() -> None:
 
 def main(argv: list[str] | None = None) -> None:
     os.chdir(ROOT)
-    load_dotenv()
     args = list(sys.argv[1:] if argv is None else argv)
     cmd = args[0] if args else "release"
+    require_terminal(cmd)
 
     if cmd in {"-h", "--help", "help"}:
         print("Usage: python tools/release.py [check|release|bump|publish|build|build-pip|version]")

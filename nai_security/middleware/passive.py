@@ -14,7 +14,6 @@ from ..utils import get_client_ip
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_MAX_SCAN_BYTES = 65536
 SCANNED_CONTENT_TYPES = ('text/html', 'text/plain', 'application/json')
 
 BODY_RULES = (
@@ -66,7 +65,7 @@ RULE_SEVERITY = {
 
 
 def _max_bytes() -> int:
-    return getattr(django_settings, 'NAI_SECURITY_PASSIVE_MAX_BYTES', DEFAULT_MAX_SCAN_BYTES)
+    return int(django_settings.NAI_SECURITY_PASSIVE_MAX_BYTES)
 
 
 def scan_headers(response) -> str | None:

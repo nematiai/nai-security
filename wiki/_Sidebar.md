@@ -4,6 +4,8 @@
 * [[Installation]]
 * [[Configuration]]
 * [[Admin-Guide]]
+* [[Signup-Protection]]
+* [[Automated-Account-Response]]
 * [[Axes-Integration]]
 * [[Whitelisting]]
 * [[Management-Commands]]

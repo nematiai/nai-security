@@ -12,6 +12,7 @@ from nai_security.log_seal import SealChainRolledBack, _chain, seal_pending, ver
 from nai_security.log_signing import MldsaSigner, get_verifiers
 from nai_security.models import SecurityLog, SecurityLogSeal, SecuritySettings
 from nai_security.tasks import cleanup_security_logs, seal_security_log
+from tests.test_log_signing import needs_pq
 
 KEY = 'k' * 32
 SEED = '11' * 32
@@ -36,6 +37,12 @@ class SealTest(TestCase):
     def test_a_clean_log_verifies_from_row_one(self):
         self.assertEqual(verify(get_verifiers()), (1, []))
         self.assertEqual(SecurityLogSeal.objects.get().first_id, 1)
+
+    @override_settings(NAI_SECURITY_LOG_SEAL_CHUNK_SIZE=7)
+    def test_the_chunk_size_is_a_setting(self):
+        with mock.patch('django.db.models.query.QuerySet.iterator', autospec=True, return_value=iter(())) as rows:
+            _chain('0' * 64, 1, 5)
+        self.assertEqual(rows.call_args.kwargs['chunk_size'], 7)
 
     def test_sealing_again_finds_nothing_new(self):
         self.assertEqual(seal_pending(), 0)
@@ -153,6 +160,7 @@ class RetentionTest(TestCase):
 
 @override_settings(NAI_SECURITY_LOG_MLDSA_SEED=SEED)
 class CommandTest(TestCase):
+    @needs_pq
     def test_seal_then_verify_with_only_the_public_key(self):
         _rows(3)
         call_command('seal_security_log', stdout=StringIO())
@@ -164,6 +172,7 @@ class CommandTest(TestCase):
         self.assertIn('1 seal(s) verified', out.getvalue())
         self.assertEqual(SecurityLogSeal.objects.get().algorithm, MldsaSigner.algorithm)
 
+    @needs_pq
     def test_verify_fails_on_tampering(self):
         _rows(3)
         call_command('seal_security_log', stdout=StringIO())
@@ -171,6 +180,7 @@ class CommandTest(TestCase):
         with self.assertRaisesMessage(CommandError, '1 problem(s)'):
             call_command('verify_security_log', stdout=StringIO(), stderr=StringIO())
 
+    @needs_pq
     def test_seal_refuses_a_rolled_back_chain(self):
         _rows(3)
         call_command('seal_security_log', stdout=StringIO())

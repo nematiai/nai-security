@@ -1,7 +1,7 @@
 import json
 from unittest import mock
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
 
 from nai_security.models import BlockedNetwork, BlockedUserAgent, CrawlerRange, WhitelistedIP
 from nai_security.services import crawler_feeds, feeds
@@ -60,6 +60,22 @@ class SyncTest(TestCase):
     def test_switching_the_feed_off_removes_its_rows(self):
         BlockedNetwork.objects.create(cidr='23.0.0.0/16', source='spamhaus')
         self.assertEqual(self._sync(PUBLIC), {'status': 'disabled', 'removed': 1})
+
+    @override_settings(NAI_SECURITY_FEED_REFETCH_SECONDS=0)
+    def test_the_refetch_interval_is_a_setting(self):
+        set_security(sync_spamhaus_drop=True)
+        self._sync(PUBLIC)
+        self.assertEqual(self._sync(PUBLIC)['status'], 'success')
+
+    @override_settings(NAI_SECURITY_FEED_TIMEOUT=7)
+    def test_every_list_download_uses_the_feed_timeout(self):
+        from nai_security.services.sync_services import DisposableDomainSync
+
+        set_security(sync_spamhaus_drop=True, sync_ai_crawlers=True, verify_crawlers=True, sync_disposable_domains=True)
+        with mock.patch('requests.get', return_value=FakeResponse(status=503)) as get:
+            feeds.sync_network_feeds(), crawler_feeds.sync_ai_crawlers(), crawler_feeds.sync_crawler_ranges()
+            DisposableDomainSync.sync()
+        self.assertEqual({c.kwargs['timeout'] for c in get.call_args_list}, {7})
 
     def test_tor_list_is_one_ip_per_line(self):
         self.assertEqual(feeds.parse_tor('# head\n1.2.3.4\n\n5.6.7.8\n'), ['1.2.3.4', '5.6.7.8'])

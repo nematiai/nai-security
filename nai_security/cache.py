@@ -1,7 +1,9 @@
 """The Django cache, failing soft: an unreachable cache host reads as a miss, never a 500."""
 
+import hashlib
 import logging
 
+from django.conf import settings
 from django.core import cache as django_cache
 
 logger = logging.getLogger(__name__)
@@ -46,4 +48,22 @@ def distinct(scope: str, member: str, ttl: int) -> int:
     """How many different members scope saw in the window; member must be short and opaque."""
     if cache.add(f"{scope}:{member}", 1, ttl):
         return hit(f"{scope}:n", ttl)
+    return distinct_count(scope)
+
+
+def distinct_count(scope: str) -> int:
     return cache.get(f"{scope}:n") or 0
+
+
+def key_digest(value: str) -> str:
+    """Short opaque cache-key part for user input: emails, usernames and domains never go in a key raw."""
+    return hashlib.sha256(value.encode()).hexdigest()[:16]
+
+
+def geoip_cache_seconds() -> int:
+    return int(settings.NAI_SECURITY_GEOIP_CACHE_SECONDS)
+
+
+def rule_cache_seconds() -> int:
+    """TTL of cached block rules; saving or deleting a rule clears its entry at once."""
+    return int(settings.NAI_SECURITY_RULE_CACHE_SECONDS)

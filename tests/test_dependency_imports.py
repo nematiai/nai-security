@@ -45,13 +45,14 @@ class TestRuntimeImportContracts:
 
     def test_declared_license_ships_with_the_package(self):
         """`license = "MIT"` is a PEP 639 SPDX string: it needs a LICENSE file to
-        distribute, and setuptools only accepts the SPDX form from 77.0.0."""
+        distribute; setuptools accepts the SPDX form from 77.0.0 and GHSA-xmj3-9gf7-h52w is fixed in 84.1.0."""
         with PYPROJECT.open("rb") as fh:
             build_requires = tomllib.load(fh)["build-system"]["requires"]
 
         assert _load_project()["license"] == "MIT"
         assert (ROOT / "LICENSE").read_text().startswith("MIT License")
 
-        setuptools_req = next(Requirement(r) for r in build_requires if Requirement(r).name == "setuptools")
-        assert Version("77.0.0") in setuptools_req.specifier
-        assert Version("61.0") not in setuptools_req.specifier
+        build = {req.name: req for req in map(Requirement, build_requires)}
+        assert Version("84.1.0") in build["setuptools"].specifier
+        assert Version("84.0.0") not in build["setuptools"].specifier
+        assert Version("0.46.1") not in build["wheel"].specifier
