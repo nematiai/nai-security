@@ -8,6 +8,7 @@ python manage.py migrate
 Each release has its own page in `wiki/upgrading/`. Read every page between your installed version
 and the one you are moving to.
 
+- [[3.0.0]]
 - [[2.4.0]]
 - [[2.3.0]]
 - [[2.2.0]]

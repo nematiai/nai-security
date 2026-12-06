@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nai-security"
-version = "2.4.0"
+version = "3.0.0"
 description = "Django security app - IP/network/country/email blocking, rate limits, honeypots, login-attack detection, auto-blocking"
 readme = "README.md"
 license = "MIT"
