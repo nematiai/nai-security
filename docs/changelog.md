@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 2026-12-08
 
-**ALTCHA, a self-hosted CAPTCHA provider; five new deploy checks (`W023`–`W027`); the disposable-domain feed fixed to its `main` branch; releases audited and published to GitHub Releases.** Migration `0017` (two admin fields). No new required setting, so existing installs keep starting.
+**3.1.0 — ALTCHA, a self-hosted CAPTCHA provider; five new deploy checks (`W023`–`W027`); the disposable-domain feed fixed to its `main` branch; releases audited and published to GitHub Releases.** Migration `0017` (two admin fields). No new required setting, so existing installs keep starting.
 
 - ALTCHA (`NAI_SECURITY_CAPTCHA_PROVIDER = 'altcha'`, `pip install nai-security[altcha]`, MIT): the visitor's browser solves a signed proof-of-work puzzle from the new `GET altcha/challenge/` view (404 unless ALTCHA is the provider) and the form sends it to `verify_captcha` like a Turnstile token. Nothing leaves the server. Each solved puzzle passes once (the library alone would accept it again until it expires); a forged, expired or replayed one is refused and logged as `CAPTCHA_FAIL`; a cache outage follows `captcha_fail_open`. The signing key is derived from `SECRET_KEY`. `altcha_cost` and `altcha_expire_minutes` are new admin fields. `W027`: ALTCHA chosen but the package is missing. The challenge page for auto-blocked visitors still uses Turnstile.
 

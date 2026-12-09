@@ -2277,7 +2277,7 @@ wheels = [
 
 [[package]]
 name = "nai-security"
-version = "3.0.0"
+version = "3.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "django", version = "5.2.20", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
