@@ -84,6 +84,18 @@ CORE_FIELDSETS = (
         },
     ),
     (
+        "AI Attack Agents",
+        {
+            "fields": (
+                "agentic_detection_enabled",
+                "agentic_auto_block",
+                "rotating_probe_ips",
+                "rotating_probe_window_minutes",
+            ),
+            "description": "Indicators from ThreatDefence/agentic-attack-detections (MIT), refreshed per release.",
+        },
+    ),
+    (
         "Honeypots",
         {"fields": ("honeypot_paths", "honeypot_field_enabled", "honeypot_auto_block")},
     ),

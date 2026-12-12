@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+**AI attack agents: framework fingerprints refused and their IP blocked on the first request, an AI page reader followed by hostile traffic blocked, probing spread over rotating IPs alerted.** Migration `0018`. No new required setting. A major version because detection and its instant IP block are on for existing installs after `migrate`.
+
+- Fingerprints (`agentic_detection_enabled`, on): a request carrying a mark of an agentic attack framework gets 403, logs `AGENTIC_ATTACK` with the rule, and with `agentic_auto_block` (on) blocks the IP at once. Marks: ARTEX, HexStrike, CyberStrikeAI, ScopeWeaver and AntiFox user agents and three tool user agents seen with them (`AGENT_UA`); fixed probe strings in the path or query, also percent-encoded (`AGENT_MARKER`); a header named `X-ARTX-KEY` or `X-ARTEX-Replay-Nonce` (`AGENT_HEADER`); a JSON web token whose header says `alg` is `none` in the URL, `Authorization` or a cookie (`JWT_ALG_NONE`, case-sensitive). Indicators from ThreatDefence/agentic-attack-detections (MIT) at `03fed1a`, with its near-miss tests (`Cartex/1.0`, `smartex-agent/2.0`, `/artex/catalogue`, a signed token) passing through. A URL mark another site's page made the browser send (`Sec-Fetch-Site` other than `none`) is refused and logged as `AGENTIC_CROSS_SITE`, never blocks and does not count toward auto-blocks. A site that accepts unsigned tokens by design lists that path in `NAI_SECURITY_EXEMPT_PATHS`.
+- Decepticon (BitterSecurity/Decepticon at `de17a47`) is covered by `AGENT_UA` too: its `Decepticon/` user agent, and a user agent still holding its `<CHROME_VER>`, `<FIREFOX_VER>` or `<CURRENT_VER>` template placeholder. Most of its traffic copies a real browser and carries neither; its requests for `/.env` and `/.git/config` were already refused.
+- Reader then attack: a request from an AI coding assistant's page reader (`Claude-User (claude-code/`, `QwenCode/`, `KimiCLI/`, `opencode/`, `agent-zero/`) marks its IP for an hour and is served as before. A blocked user agent, a dangerous path, a blocking signature match or a fingerprint from that IP inside the hour logs `AGENTIC_ATTACK` "reader then <action>" once and, with `agentic_auto_block`, blocks the IP. A log-only signature match never escalates.
+- Rotating probes (`rotating_probe_ips`, 0 = off; `rotating_probe_window_minutes`, 40): when that many different IPs probe in one window (a request refused as hostile, or a login, admin, account, checkout or upload path answered 400 or above), at most 10 probes each on average and at least half of the traffic to those paths, one `ROTATING_PROBE` is logged and one alert sent. Requests another site's page triggered are not counted. Not an offence: no single IP did enough to block.
+- `SecurityMiddleware`'s checks after the IP block moved to `nai_security.middleware.checks`; behaviour unchanged.
+- New admin fieldset *AI Attack Agents*; `AGENTIC_ATTACK` and `ROTATING_PROBE` have colours in the log list.
+- `make migrate` (applies every migration to an empty in-memory database), `make migrations` (fails when a model change has no migration) and `make makemigrations` for working on this repository.
+
+**Upgrade note:** in the project that installs nai-security (not in this repository), run `python manage.py migrate nai_security`. From then on agent fingerprints are refused and their IPs blocked; untick `agentic_auto_block` to refuse without blocking, or `agentic_detection_enabled` to turn it all off.
+
 ## 2026-12-08
 
 **3.1.0 — ALTCHA, a self-hosted CAPTCHA provider; five new deploy checks (`W023`–`W027`); the disposable-domain feed fixed to its `main` branch; releases audited and published to GitHub Releases.** Migration `0017` (two admin fields). No new required setting, so existing installs keep starting.

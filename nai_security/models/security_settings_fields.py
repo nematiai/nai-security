@@ -1,12 +1,15 @@
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
+from .security_settings_agentic import SecuritySettingsAgentic
 from .security_settings_ext import SecuritySettingsV24
 from .security_settings_response import SecuritySettingsResponse
 from .security_settings_signup import SecuritySettingsSignup
 
 
-class SecuritySettingsFields(SecuritySettingsResponse, SecuritySettingsSignup, SecuritySettingsV24):
+class SecuritySettingsFields(
+    SecuritySettingsAgentic, SecuritySettingsResponse, SecuritySettingsSignup, SecuritySettingsV24
+):
     """All SecuritySettings columns, in the order the table always had: the mixins' first, then these."""
 
     auto_block_ip_threshold = models.PositiveIntegerField(

@@ -32,6 +32,9 @@ class SecurityLog(models.Model):
         ('ACCOUNT_FLAGGED', 'Account Flagged'),
         ('ACCOUNT_AUTO_LOCKED', 'Account Auto-Locked'),
         ('AUTO_RESPONSE_TRIPPED', 'Auto-Response Circuit Breaker Tripped'),
+        ('AGENTIC_ATTACK', 'AI Attack Agent'),
+        ('AGENTIC_CROSS_SITE', 'AI Agent Marker From Another Page'),
+        ('ROTATING_PROBE', 'Probing From Many Rotating IPs'),
     ]
 
     SEVERITY_CHOICES = [
@@ -97,6 +100,9 @@ class SecurityLog(models.Model):
             'ACCOUNT_FLAGGED': 'medium',
             'ACCOUNT_AUTO_LOCKED': 'high',
             'AUTO_RESPONSE_TRIPPED': 'critical',
+            'AGENTIC_ATTACK': 'high',
+            'AGENTIC_CROSS_SITE': 'low',
+            'ROTATING_PROBE': 'high',
         }
 
         return cls.objects.create(
