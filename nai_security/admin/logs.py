@@ -82,6 +82,8 @@ class SecurityLogAdmin(DashboardMixin, ModelAdmin):
         "PWNED_PASSWORD": "#fd7e14",
         "HONEYPOT": "#dc3545",
         "FAKE_CRAWLER": "#e83e8c",
+        "AGENTIC_ATTACK": "#dc3545",
+        "ROTATING_PROBE": "#dc3545",
     }
 
     SEVERITY_COLORS = {

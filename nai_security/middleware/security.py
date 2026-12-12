@@ -1,24 +1,16 @@
 import logging
 
 from django.db import DatabaseError
-from django.http import HttpResponse, HttpResponseForbidden
+from django.http import HttpResponse
 
 from ..cache import cache
-from ..honeypot import check_honeypot
 from ..models import SecurityLog, SecuritySettings
-from ..paths import exempt_path_matcher, is_dangerous_path
-from ..services.auto_blocker import AutoBlocker
-from ..signatures import scan_request
+from ..paths import exempt_path_matcher
+from ..rotating import observe
 from ..utils import get_client_ip, get_country_from_ip, is_local_request
-from .countries import any_country_blocked, is_country_allowed, is_country_blocked
-from .guards import fake_crawler, hosting_network
+from .checks import HOSTILE, escalate_reader, note_reader, screen
 from .ip_blocks import ip_block_response
-from .lookups import (
-    get_user_exemption,
-    is_ip_whitelisted,
-    is_user_agent_blocked,
-    validate_middleware_order,
-)
+from .lookups import get_user_exemption, is_ip_whitelisted, validate_middleware_order
 from .rate_limit import RateLimitLoggingMiddleware  # noqa: F401  back-compat re-export
 
 logger = logging.getLogger(__name__)
@@ -26,8 +18,8 @@ logger = logging.getLogger(__name__)
 
 class SecurityMiddleware:
     """
-    Checks, in order: whitelisted IPs, whitelisted users, blocked IPs, blocked
-    user agents, dangerous paths, blocked/allowed countries.
+    Checks, in order: whitelisted IPs, whitelisted users, blocked IPs, then middleware.checks.screen
+    (honeypot, crawler claims, user agents, dangerous paths, signatures, countries).
 
     MUST be placed AFTER django.contrib.auth.middleware.AuthenticationMiddleware
     in MIDDLEWARE settings. Raises ImproperlyConfigured on startup if misordered.
@@ -61,74 +53,37 @@ class SecurityMiddleware:
             return self.get_response(request)
 
         user = request.user
-        user_exemption = None
-        if user.is_authenticated:
-            user_exemption = get_user_exemption(user.pk)
-
-        if user_exemption == 'all':
+        exemption = get_user_exemption(user.pk) if user.is_authenticated else None
+        if exemption == 'all':
             return self.get_response(request)
 
+        response = self._screen(request, settings, ip_address, exemption) or self.get_response(request)
+        if response is not None and settings.rotating_probe_ips:
+            observe(request, response, ip_address, settings)
+        return response
+
+    def _screen(self, request, settings, ip_address, exemption):
         user_agent = request.META.get('HTTP_USER_AGENT', '')
         country_code = get_country_from_ip(ip_address)
         request.country_code = country_code
 
-        if settings.ip_blocking_enabled and user_exemption != 'ip_block':
+        def log(action, details=''):
+            self._log_block(ip_address, action, request, country_code, user_agent, details=details)
+            if action in HOSTILE:
+                request.nai_security_flag = action
+                if settings.agentic_detection_enabled:
+                    escalate_reader(request, settings, ip_address, exemption, action, log)
+
+        if settings.ip_blocking_enabled and exemption != 'ip_block':
             response = ip_block_response(cache, settings, request, ip_address)
             if response is not None:
-                self._log_block(ip_address, 'IP_BLOCK', request, country_code, user_agent)
+                log('IP_BLOCK')
                 return response
 
-        trap = None if user_exemption else check_honeypot(request, settings, ip_address)
-        if trap is not None:
-            return trap
-
-        denied = fake_crawler(settings, ip_address, user_agent) or hosting_network(settings, request, ip_address)
-        if denied:
-            self._log_block(ip_address, denied[0], request, country_code, user_agent, details=denied[1])
-            return HttpResponseForbidden("Access denied")
-
-        if settings.user_agent_blocking_enabled and is_user_agent_blocked(user_agent):
-            self._log_block(ip_address, 'USER_AGENT_BLOCK', request, country_code, user_agent)
-            return HttpResponseForbidden("Access denied")
-
-        if settings.path_blocking_enabled and is_dangerous_path(request.path):
-            self._log_block(ip_address, 'PATH_BLOCK', request, country_code, user_agent)
-            # Only a request nobody's page triggered: an <img src="/.env"> elsewhere must not block its viewers.
-            typed = request.headers.get('Sec-Fetch-Site', 'none') == 'none'
-            if settings.auto_block_path_probe and not user_exemption and typed:
-                AutoBlocker.block_ip(ip_address, f"Leak-path probe: {request.path[:200]}")
-            return HttpResponseForbidden("Access denied")
-
-        if settings.signature_detection_enabled:
-            rule_id = scan_request(request)
-            if rule_id:
-                self._log_block(
-                    ip_address,
-                    'SIGNATURE_MATCH',
-                    request,
-                    country_code,
-                    user_agent,
-                    details=rule_id,
-                )
-                if settings.signature_blocking_enabled:
-                    return HttpResponseForbidden("Access denied")
-
-        if user_exemption != 'geo_block':
-            if settings.country_whitelist_mode:
-                # Fail CLOSED: an unresolvable country is not an allowed country.
-                # Failing open let anyone in by making the database unreadable.
-                if not country_code or not is_country_allowed(country_code):
-                    self._log_block(ip_address, 'COUNTRY_WHITELIST_BLOCK', request, country_code, user_agent)
-                    return HttpResponseForbidden("Access denied from your region")
-            elif settings.country_blocking_enabled:
-                # Fail CLOSED once a block exists: an unresolvable country cannot be
-                # checked against it, so deleting the .mmdb used to lift every block.
-                blocked = is_country_blocked(country_code) if country_code else any_country_blocked()
-                if blocked:
-                    self._log_block(ip_address, 'COUNTRY_BLOCK', request, country_code, user_agent)
-                    return HttpResponseForbidden("Access denied from your region")
-
-        return self.get_response(request)
+        refusal = screen(request, settings, ip_address, exemption, log)
+        if refusal is None and settings.agentic_detection_enabled:
+            note_reader(ip_address, user_agent)
+        return refusal
 
     def _log_block(self, ip_address, action, request, country_code, user_agent, details=''):
         SecurityLog.log_event(

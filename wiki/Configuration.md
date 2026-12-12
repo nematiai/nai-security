@@ -413,6 +413,25 @@ verified crawler is never auto-blocked.
 - `flag_hosting_logins` marks logins from hosting networks suspicious; `hosting_blocked_paths` (one prefix a
   line) refuses hosting traffic on those paths. Both need the ASN database at `NAI_SECURITY_GEOIP_ASN_PATH`.
 
+## AI attack agents
+
+- `agentic_detection_enabled` (on): a request carrying an agentic attack framework's mark gets 403 and logs
+  `AGENTIC_ATTACK` with the rule: `AGENT_UA` (ARTEX, HexStrike, CyberStrikeAI, ScopeWeaver, AntiFox, Decepticon and three
+  tool user agents seen with them), `AGENT_MARKER` (a fixed probe string in the path or query), `AGENT_HEADER`
+  (`X-ARTX-KEY`, `X-ARTEX-Replay-Nonce`) or `JWT_ALG_NONE` (an unsigned token in the URL, `Authorization` or a
+  cookie). A site that accepts unsigned tokens by design lists that path in `NAI_SECURITY_EXEMPT_PATHS`.
+- `agentic_auto_block` (on): also blocks the IP at once, and blocks an IP whose AI coding assistant page reader
+  (`Claude-User (claude-code/`, `QwenCode/`, `KimiCLI/`, `opencode/`, `agent-zero/`) was followed within the hour by
+  a blocked user agent, a dangerous path, a blocking signature match or a fingerprint (`AGENTIC_ATTACK`
+  "reader then ..."). A URL mark another site's page made the browser send is logged as `AGENTIC_CROSS_SITE`,
+  refused, and never blocks.
+- `rotating_probe_ips` (0 = off) and `rotating_probe_window_minutes` (40): one `ROTATING_PROBE` log and alert when
+  that many different IPs probe within a window, averaging at most 10 probes each, with probes at least half of
+  the traffic to login, admin, account, checkout and upload paths. A probe is a request refused as hostile, or one
+  of those paths answered 400 or above.
+
+For sites that serve no MCP server or model API, the README lists decoy paths for `honeypot_paths`.
+
 ## Honeypots
 
 `honeypot_paths` (one prefix a line, e.g. `/wp-admin/`) answers GET with a fake login page and POST with 403,

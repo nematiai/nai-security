@@ -27,6 +27,7 @@ Django security package: IP, network, country, email and user-agent blocking, ra
 - **Crawler Checks** - AI crawlers blocked by purpose (training / search / assistant), fake Googlebot/Bingbot/GPTBot/ClaudeBot caught by published IP ranges
 - **Login Attacks** - Credential-stuffing detection, Have I Been Pwned password check, hosting-network flags (GeoLite2-ASN)
 - **Honeypots** - Decoy paths and a hidden form field
+- **AI Attack Agents** - Agentic attack frameworks (ARTEX, HexStrike, CyberStrikeAI, Decepticon) refused and their IP blocked on the first request; an AI page reader followed by hostile traffic blocked; probing spread over rotating proxy IPs alerted
 - **Challenge & Edge** - Turnstile challenge for auto-blocked visitors; blocks pushed to Cloudflare
 - **Alerts & Dashboard** - Email / Telegram alerts, admin security dashboard, CSP report endpoint, `security.txt`
 - **Login History** - Track user logins with anomaly detection
@@ -434,6 +435,36 @@ def revoke_tokens(sender, user, score, reasons, action, dry_run, **kwargs):
 
 Without allauth, call `nai_security.response.evaluate_account(user, ip, source="signup")` after creating the account.
 
+## AI Attack Agents
+
+On by default from 4.0.0, in the *AI Attack Agents* admin fieldset:
+
+- `agentic_detection_enabled`: refuse a request carrying an attack agent's marks (its user agent, a probe string in
+  the URL, its own header, an unsigned `alg:none` token) and log `AGENTIC_ATTACK`.
+- `agentic_auto_block`: also block that IP at once. It also blocks an IP that read the site through an AI coding
+  assistant (Claude Code, Qwen Code, Kimi, opencode, Agent Zero) and then sent a request nai-security refuses as
+  hostile within the hour. A reader on its own is never logged or blocked.
+- `rotating_probe_ips` (off at `0`): alert when that many different IPs probe login, admin, account, checkout or
+  upload paths within `rotating_probe_window_minutes`, a few requests each, as agents behind rotating residential
+  proxies do. Behind a CDN, set `NAI_SECURITY_TRUST_PROXY_HEADERS` first, or every request looks like one IP, and
+  whitelist uptime monitors that hit `/login`.
+
+Agents also probe MCP servers, model APIs and WSUS. If your site serves none of them, add these to `honeypot_paths`:
+
+```
+/mcp
+/sse
+/api/tags
+/v1/models
+/hermes-results/
+/ApiRemoting30/
+/ServerSyncWebService/
+/ReportingWebService/
+```
+
+Indicators come from [ThreatDefence/agentic-attack-detections](https://github.com/ThreatDefence/agentic-attack-detections)
+(MIT) and are refreshed with each release.
+
 ## Axes Integration
 
 Enable brute-force protection with dynamic settings controlled from the admin panel:
@@ -578,18 +609,14 @@ page in [`wiki/upgrading/`](https://github.com/nematiai/nai-security/tree/produc
 listed in [`wiki/Upgrading.md`](https://github.com/nematiai/nai-security/blob/production/wiki/Upgrading.md)
 and published at [Upgrading](https://nematiai.github.io/nai-security/Upgrading/). Read them before every upgrade.
 
-**Next release (unreleased, a major version): every setting is required.** The code has no defaults left, and a
-missing key stops Django at startup. Before you upgrade, add the [`.env` block](#configuration-required) and the
-loader. Set `NAI_SECURITY_APPROVED_PROXIES` and `NAI_SECURITY_GEOIP_ASN_PATH` on purpose: an empty proxy list now
-approves no proxy, and the ASN path is no longer derived from `GEOIP_PATH`. `NAI_SECURITY_RISK_POINTS` is the
-whole table, not merged over built-in points. `download_geoip` needs `GEOIP_PATH` (or `--output`) and, without
-MaxMind keys, `NAI_SECURITY_GEOIP_RELEASE` (or `--release`). The full checklist is in `docs/changelog.md`.
+**Next release (unreleased, a major version): AI attack agent detection is on after `migrate`.** A request
+carrying an agent's fingerprint gets 403 and its IP is blocked at once. No setting changes. Untick
+`agentic_auto_block` to refuse without blocking, or `agentic_detection_enabled` to turn detection off. See
+[AI Attack Agents](#ai-attack-agents).
 
-**Also in the next release:** alerts with no channel are no longer silent. If `notify_on_auto_block` is on
-(the default) and neither `notification_email` nor Telegram is set, `check --deploy` now reports
-`nai_security.W019`, the first request logs the same warning, and every dropped alert logs an `ALERT_DROPPED`
-line. CI that runs `manage.py check --deploy --fail-level WARNING` will fail on it. Set a channel, untick
-`notify_on_auto_block`, or add `"nai_security.W019"` to `SILENCED_SYSTEM_CHECKS`.
+**From 3.0.0, every setting is required.** A missing key stops Django at startup; the
+[`.env` block](#configuration-required) lists them all, and [3.0.0](https://github.com/nematiai/nai-security/blob/production/wiki/upgrading/3.0.0.md)
+has the checklist.
 
 ## Testing
 
