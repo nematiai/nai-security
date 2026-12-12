@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+**Private pages behind Cloudflare Access, checked on the server too; requests that skip Cloudflare refused; a command that checks endpoints from outside.** Migration `0019`. No new required setting; everything new starts empty and off.
+
+- Private pages (`private_paths`, `access_team_domain`, `access_audiences`; new extra `[access]`: PyJWT, cryptography): a listed path answers only to a request carrying a valid Cloudflare Access token (RS256 signature by the team's current keys, issuer, application, expiry). Otherwise 403, logged as `PRIVATE_PATH`, counting toward auto-blocks; `PRIVATE_PATH_CROSS_SITE` when another site's page triggered it, which does not count. Allowlisted IPs and users are not exempt. If the token cannot be checked the page answers 503 and nothing is logged against the visitor. `W028`: paths set, extra missing.
+- Cloudflare only (`cloudflare_only`): a request without the `X-Origin-Secret` header your zone adds gets 403 and is logged as `ORIGIN_BYPASS`, which never blocks an IP. `manage.py cloudflare_secret` prints the header; the secret is derived from `SECRET_KEY`, and `SECRET_KEY_FALLBACKS` are accepted.
+- The admin refuses a save of either setting that would lock out the person saving it.
+- `manage.py check_endpoints`: one request per page; fails when a private page is open, a public one is closed, or a site is down.
+- Fixed: with both `push_blocks_to_edge` and `challenge_auto_blocks` on, an auto-blocked visitor was blocked at Cloudflare and never reached the challenge. Auto-blocks now go to Cloudflare as a Managed Challenge when the Turnstile keys are set.
+- The README and wiki no longer list values for the required settings, only each key, its format and what it controls.
+
 ## 2026-12-12
 
 **4.0.0 — AI attack agents: framework fingerprints refused and their IP blocked on the first request, an AI page reader followed by hostile traffic blocked, probing spread over rotating IPs alerted.** Migration `0018`. No new required setting. A major version because detection and its instant IP block are on for existing installs after `migrate`.

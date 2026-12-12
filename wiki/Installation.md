@@ -73,9 +73,8 @@ nai-security has no defaults. All 64 settings — every `NAI_SECURITY_*` key plu
 Django refuses to start with `ImproperlyConfigured: nai-security settings: missing <KEY>, ...`, naming every
 missing key.
 
-1. Copy the `.env` block from the README (*Configuration (required)*) into your `.env`. Every key is there with
-   its recommended value. Keep secrets empty until you use the feature; production `.env` is placed on the server
-   by hand.
+1. Set every key in your `.env`; [[Configuration]] lists each one, its format and what it controls. Leave a secret empty
+   until you use the feature, and never commit the file.
 2. Load it in `settings.py`:
 
 ```python
@@ -124,8 +123,7 @@ On Django’s default `LocMemCache` the cache is **per process**, and this break
 
 - A toggle saved in the admin, or a new `BlockedIP`, invalidates only the worker that handled the
   save. Every other worker keeps serving its stale value for up to `NAI_SECURITY_SETTINGS_CACHE_SECONDS` /
-  `NAI_SECURITY_RULE_CACHE_SECONDS` (300 recommended) — `NAI_SECURITY_BLOCK_MISS_CACHE_SECONDS` (30
-  recommended) for an IP that was not blocked the last time that worker looked it up.
+  `NAI_SECURITY_RULE_CACHE_SECONDS` — `NAI_SECURITY_BLOCK_MISS_CACHE_SECONDS` for an IP that was not blocked the last time that worker looked it up.
 - Signup velocity limits and the alert cap count in the cache too, so each worker counts alone.
 - `LocMemCache` culls at `MAX_ENTRIES = 300`. The middleware writes up to three keys per distinct
   client IP, so roughly 100 addresses is enough to evict the `SecuritySettings` singleton with them.

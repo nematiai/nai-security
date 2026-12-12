@@ -23,8 +23,8 @@ globals().update(from_environ())
 
 `from_environ()` reads every key from `os.environ` (fill it from the host's `.env`, for example with docker compose
 `env_file`). There is no fallback: it raises listing every key that is missing or cannot be parsed. You may set
-the Django settings from your own config loader instead, as long as every key is set. The README has one complete
-`.env` block with every key and its recommended value. Production `.env` is placed on the server by hand.
+the Django settings from your own config loader instead, as long as every key is set.
+Never commit that `.env`.
 
 | Format | In `.env` | Set in Python |
 |--------|-----------|---------------|
@@ -34,72 +34,72 @@ the Django settings from your own config loader instead, as long as every key is
 | `int csv` | Comma list of integers | A list of integers |
 | `JSON` | A JSON object, in single quotes so the `.env` reader keeps it as written | A dict |
 
-| Setting | Format | Recommended value | What it controls |
-|---------|--------|-------------------|------------------|
-| `NAI_SECURITY_TRUST_PROXY_HEADERS` | `int` | `0` | **Number** of reverse proxies in front of the app. `0` ignores `X-Forwarded-For`, so clients cannot spoof their IP. See *Reverse proxies* |
-| `NAI_SECURITY_APPROVED_PROXIES` | `csv` | `127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7` | IPs/CIDRs allowed to set `X-Forwarded-For`. Add your proxy if it has a **public** address. Empty approves no proxy |
-| `NAI_SECURITY_IPV6_PREFIX` | `int` | `64` | IPv6 prefix treated as one client by rate limits and auto-blocks; `128` = per address |
-| `NAI_SECURITY_EXEMPT_PATHS` | `csv` | `/health/,/health,/ready/,/ready,/favicon.ico` | Paths that skip **every** middleware check. A trailing `*` exempts a subtree. Empty exempts nothing |
-| `NAI_SECURITY_SETTINGS_CACHE_SECONDS` | `int` | `300` | How long the `SecuritySettings` row is cached; saving it clears it at once |
-| `NAI_SECURITY_RULE_CACHE_SECONDS` | `int` | `300` | How long a blocked IP, the blocked and allowed countries, the blocked user agents and the rate-limit rules are cached; saving or deleting a row clears it at once |
-| `NAI_SECURITY_BLOCK_MISS_CACHE_SECONDS` | `int` | `30` | How long "this IP is not blocked" is cached |
-| `NAI_SECURITY_WHITELIST_CACHE_SECONDS` | `int` | `300` | How long a `WhitelistedIP` / `WhitelistedUser` lookup is cached; saving or deleting a row clears it at once |
-| `NAI_SECURITY_GEOIP_CACHE_SECONDS` | `int` | `3600` | How long a GeoIP country or ASN lookup (or its miss) is cached |
-| `NAI_SECURITY_NETWORK_INDEX_MAX_AGE` | `int` | `300` | Seconds each process keeps its blocked-network and crawler-range index before rebuilding it, even with no change |
-| `NAI_SECURITY_SIGNATURE_MAX_BYTES` | `int` | `4096` | Characters of each request value (query string, form field, cookie, User-Agent, Referer) the injection signatures scan |
-| `NAI_SECURITY_PASSIVE_MAX_BYTES` | `int` | `65536` | Bytes of each response body `PassiveScanMiddleware` reads |
-| `NAI_SECURITY_UA_REGEX_MAX_LENGTH` | `int` | `512` | Characters of the User-Agent a `regex` `BlockedUserAgent` pattern is matched against |
-| `NAI_SECURITY_HONEYPOT_FIELD` | `str` | `nai_hp` | Hidden honeypot field name |
-| `NAI_SECURITY_STRIP_HEADERS` | `csv` | `Server,X-Powered-By,X-AspNet-Version,X-AspNetMvc-Version,X-Runtime,X-Generator,X-Drupal-Cache,X-Varnish` | Response headers `ResponseHeaderMiddleware` removes. Empty strips nothing |
-| `NAI_SECURITY_BLOCK_COUNT_FLUSH_THRESHOLD` | `int` | `100` | Buffered blocks that flush a counter to the database at once |
-| `NAI_SECURITY_BLOCK_COUNT_TTL` | `int` | `604800` | Seconds a buffered `block_count` lives in the cache |
-| `NAI_SECURITY_BLOCK_COUNT_FLUSH_SECONDS` | `int` | `300` | Fewest seconds between two flushes on traffic |
-| `NAI_SECURITY_BLOCK_COUNT_LOCK_SECONDS` | `int` | `30` | How long one flush may hold its guard |
-| `GEOIP_PATH` | `str` | `/var/lib/geoip/GeoLite2-Country.mmdb` | GeoLite2/GeoIP2 Country `.mmdb` **file**, or a **directory** containing `GeoLite2-Country.mmdb`. Empty turns country lookups off |
-| `NAI_SECURITY_GEOIP_ASN_PATH` | `str` | empty | GeoLite2-ASN `.mmdb` for the hosting-network rules. Empty turns hosting checks off. Not derived from `GEOIP_PATH` |
-| `NAI_SECURITY_HOSTING_ASNS` | `int csv` | `16509,14618,396982,8075,14061,16276,24940,213230,63949,20473,45102,132203,31898,51167,12876,60781,28753,9009,212238,36352` | ASNs counted as hosting networks: AWS, Google Cloud, Microsoft/Azure, DigitalOcean, OVH, Hetzner, Akamai-Linode, Vultr, Alibaba, Tencent, Oracle, Contabo, Scaleway, Leaseweb, M247, Datacamp, ColoCrossing |
-| `NAI_SECURITY_MAXMIND_ACCOUNT_ID` | `str` | empty | Free GeoLite account ID. With the licence key, `download_geoip` fetches from MaxMind and checks its published SHA-256; needed for `--edition ASN` |
-| `NAI_SECURITY_MAXMIND_LICENSE_KEY` | `str`, secret | empty | The MaxMind licence key for that account |
-| `NAI_SECURITY_GEOIP_DOWNLOAD_TIMEOUT` | `float` | `120` | `download_geoip` timeout in seconds for each request to MaxMind or the mirror |
-| `NAI_SECURITY_GEOIP_RELEASE` | `str` | `2026.09.01` | Mirror release tag `download_geoip` fetches without MaxMind keys. Empty means `--release` is needed |
-| `NAI_SECURITY_GEOIP_SHA256` | `str` | `7e5e06e029f44384ea9a6f086b20b6a09614922b9161de69b90a2598cf14225b` | Expected SHA-256 of that release's `.mmdb`. Used only for the release in `NAI_SECURITY_GEOIP_RELEASE`; change both together |
-| `NAI_SECURITY_FEED_TIMEOUT` | `float` | `30` | Timeout in seconds for each public list download: Spamhaus, Tor, disposable domains, ai-robots-txt, crawler ranges |
-| `NAI_SECURITY_FEED_REFETCH_SECONDS` | `int` | `3600` | Fewest seconds between two Spamhaus or Tor downloads |
-| `NAI_SECURITY_CLOUDFLARE_API_TOKEN` | `str`, secret | empty | Token with *Firewall Services: Edit*, for `push_blocks_to_edge` |
-| `NAI_SECURITY_CLOUDFLARE_ZONE_ID` | `str` | empty | Zone the edge rules go to; set this or the account ID |
-| `NAI_SECURITY_CLOUDFLARE_ACCOUNT_ID` | `str` | empty | Account the edge rules go to, instead of one zone |
-| `NAI_SECURITY_CLOUDFLARE_TIMEOUT` | `float` | `15` | Cloudflare API timeout in seconds |
-| `NAI_SECURITY_EDGE_BATCH` | `int` | `200` | Rules created, and rules removed, per block type per run |
-| `NAI_SECURITY_TURNSTILE_SITE_KEY` | `str` | empty | Cloudflare Turnstile site key for `challenge_auto_blocks` |
-| `NAI_SECURITY_TURNSTILE_SECRET_KEY` | `str`, secret | empty | Turnstile secret; it also verifies signup CAPTCHAs |
-| `NAI_SECURITY_CHALLENGE_PASS_MINUTES` | `int` | `60` | How long a solved challenge lets the IP through |
-| `NAI_SECURITY_CAPTCHA_PROVIDER` | `str` | `turnstile` | `turnstile`, `altcha` (self-hosted, `nai-security[altcha]`), or the dotted path of a class with `verify(token, ip)` |
-| `NAI_SECURITY_CAPTCHA_TIMEOUT` | `float` | `10` | Siteverify timeout in seconds |
-| `NAI_SECURITY_CAPTCHA_RETRIES` | `int` | `1` | Retries on network errors and 5xx |
-| `NAI_SECURITY_CAPTCHA_HOSTNAMES` | `csv` | empty | Hostnames a token must be solved on (exact match). Empty accepts any site |
-| `NAI_SECURITY_MX_TIMEOUT` | `float` | `2` | MX lookup timeout in seconds for `mx_check_enabled` |
-| `NAI_SECURITY_MX_CACHE_SECONDS` | `int` | `86400` | How long an MX lookup is cached |
-| `NAI_SECURITY_PWNED_TIMEOUT` | `float` | `3` | Pwned Passwords API timeout in seconds; on a timeout the password is not checked |
-| `NAI_SECURITY_RISK_SIGNALS` | `csv` | `nai_security.response.scoring.` + `blocked_domain`, `undeliverable_domain`, `signup_burst`, `many_countries`, `suspicious_logins`, `captcha_failures` | Dotted paths of the signal functions, each `(context) -> (points, reason) \| None` |
-| `NAI_SECURITY_RISK_POINTS` | `JSON` | `{"blocked_domain":50,"undeliverable_domain":30,"verified_undeliverable":40,"signup_burst":30,"many_countries":30,"suspicious_login":15,"suspicious_login_cap":45,"captcha_failures":20}` | Points per risk signal. This is the whole table: it is not merged over built-in points, and each of the eight names needs an integer |
-| `NAI_SECURITY_RISK_CAPTCHA_WINDOW_MINUTES` | `int` | `60` | CAPTCHA failures from the signup IP count within this many minutes of signup |
-| `NAI_SECURITY_RISK_REALERT_HOURS` | `int` | `24` | Hours before the same account is acted on again |
-| `NAI_SECURITY_SWEEP_BATCH` | `int` | `1000` | Accounts per risk sweep |
-| `NAI_SECURITY_EXPIRY_BATCH` | `int` | `500` | Accounts per unverified-expiry run |
-| `NAI_SECURITY_EMAIL_VERIFIED_CHECK` | `str` | empty | Dotted path to `(user) -> bool` for accounts counted as verified. Empty uses django-allauth |
-| `NAI_SECURITY_PROTECTED_ACCOUNT_CHECK` | `str` | empty | Dotted path to `(user) -> bool` for accounts never auto-locked. Empty protects only staff, superusers and whitelisted users |
-| `NAI_SECURITY_ALERTS_PER_HOUR` | `int` | `30` | Alert cap |
-| `NAI_SECURITY_TELEGRAM_BOT_TOKEN` | `str`, secret | empty | Telegram bot for alerts, with `telegram_notifications` on |
-| `NAI_SECURITY_TELEGRAM_CHAT_ID` | `str` | empty | Telegram chat the alerts go to |
-| `NAI_SECURITY_TELEGRAM_TIMEOUT` | `float` | `10` | Telegram send timeout in seconds |
-| `NAI_SECURITY_LOG_CLEANUP_BATCH` | `int` | `5000` | `SecurityLog` rows deleted per batch by `security.cleanup_security_logs` |
-| `NAI_SECURITY_LOG_SEAL_CHUNK_SIZE` | `int` | `2000` | `SecurityLog` rows read per database round trip while sealing or verifying the log |
-| `NAI_SECURITY_LOG_SIGNING_KEY` | `str`, secret | empty | HMAC-SHA256 key for log seals: empty, or at least 32 characters. See *Sealed security log* |
-| `NAI_SECURITY_LOG_MLDSA_SEED` | `str`, secret | empty | ML-DSA-65 seed for log seals, in hex. Empty turns ML-DSA seals off |
-| `NAI_SECURITY_CSP_REPORT_MAX_BYTES` | `int` | `65536` | Largest CSP report body accepted; larger is refused with 413 |
-| `NAI_SECURITY_CSP_REPORTS_PER_POST` | `int` | `20` | Violations logged from one POST |
-| `NAI_SECURITY_CSP_REPORTS_PER_HOUR` | `int` | `100` | CSP reports accepted per client an hour |
-| `NAI_SECURITY_SECURITY_TXT` | `JSON` | `{}` | RFC 9116 fields for the `security.txt` view, e.g. `{"Contact":"mailto:security@example.com","Expires":"2027-06-30T00:00:00Z"}`. `{}` answers 404 |
+| Setting | Format | What it controls |
+|---------|--------|------------------|
+| `NAI_SECURITY_TRUST_PROXY_HEADERS` | `int` | **Number** of reverse proxies in front of the app. `0` ignores `X-Forwarded-For`, so clients cannot spoof their IP. See *Reverse proxies* |
+| `NAI_SECURITY_APPROVED_PROXIES` | `csv` | IPs/CIDRs allowed to set `X-Forwarded-For`. Add your proxy if it has a **public** address. Empty approves no proxy |
+| `NAI_SECURITY_IPV6_PREFIX` | `int` | IPv6 prefix treated as one client by rate limits and auto-blocks; `128` = per address |
+| `NAI_SECURITY_EXEMPT_PATHS` | `csv` | Paths that skip **every** middleware check. A trailing `*` exempts a subtree. Empty exempts nothing |
+| `NAI_SECURITY_SETTINGS_CACHE_SECONDS` | `int` | How long the `SecuritySettings` row is cached; saving it clears it at once |
+| `NAI_SECURITY_RULE_CACHE_SECONDS` | `int` | How long a blocked IP, the blocked and allowed countries, the blocked user agents and the rate-limit rules are cached; saving or deleting a row clears it at once |
+| `NAI_SECURITY_BLOCK_MISS_CACHE_SECONDS` | `int` | How long "this IP is not blocked" is cached |
+| `NAI_SECURITY_WHITELIST_CACHE_SECONDS` | `int` | How long a `WhitelistedIP` / `WhitelistedUser` lookup is cached; saving or deleting a row clears it at once |
+| `NAI_SECURITY_GEOIP_CACHE_SECONDS` | `int` | How long a GeoIP country or ASN lookup (or its miss) is cached |
+| `NAI_SECURITY_NETWORK_INDEX_MAX_AGE` | `int` | Seconds each process keeps its blocked-network and crawler-range index before rebuilding it, even with no change |
+| `NAI_SECURITY_SIGNATURE_MAX_BYTES` | `int` | Characters of each request value (query string, form field, cookie, User-Agent, Referer) the injection signatures scan |
+| `NAI_SECURITY_PASSIVE_MAX_BYTES` | `int` | Bytes of each response body `PassiveScanMiddleware` reads |
+| `NAI_SECURITY_UA_REGEX_MAX_LENGTH` | `int` | Characters of the User-Agent a `regex` `BlockedUserAgent` pattern is matched against |
+| `NAI_SECURITY_HONEYPOT_FIELD` | `str` | Hidden honeypot field name |
+| `NAI_SECURITY_STRIP_HEADERS` | `csv` | Response headers `ResponseHeaderMiddleware` removes. Empty strips nothing |
+| `NAI_SECURITY_BLOCK_COUNT_FLUSH_THRESHOLD` | `int` | Buffered blocks that flush a counter to the database at once |
+| `NAI_SECURITY_BLOCK_COUNT_TTL` | `int` | Seconds a buffered `block_count` lives in the cache |
+| `NAI_SECURITY_BLOCK_COUNT_FLUSH_SECONDS` | `int` | Fewest seconds between two flushes on traffic |
+| `NAI_SECURITY_BLOCK_COUNT_LOCK_SECONDS` | `int` | How long one flush may hold its guard |
+| `GEOIP_PATH` | `str` | GeoLite2/GeoIP2 Country `.mmdb` **file**, or a **directory** containing `GeoLite2-Country.mmdb`. Empty turns country lookups off |
+| `NAI_SECURITY_GEOIP_ASN_PATH` | `str` | GeoLite2-ASN `.mmdb` for the hosting-network rules. Empty turns hosting checks off. Not derived from `GEOIP_PATH` |
+| `NAI_SECURITY_HOSTING_ASNS` | `int csv` | ASNs counted as hosting networks: AWS, Google Cloud, Microsoft/Azure, DigitalOcean, OVH, Hetzner, Akamai-Linode, Vultr, Alibaba, Tencent, Oracle, Contabo, Scaleway, Leaseweb, M247, Datacamp, ColoCrossing |
+| `NAI_SECURITY_MAXMIND_ACCOUNT_ID` | `str` | Free GeoLite account ID. With the licence key, `download_geoip` fetches from MaxMind and checks its published SHA-256; needed for `--edition ASN` |
+| `NAI_SECURITY_MAXMIND_LICENSE_KEY` | `str`, secret | The MaxMind licence key for that account |
+| `NAI_SECURITY_GEOIP_DOWNLOAD_TIMEOUT` | `float` | `download_geoip` timeout in seconds for each request to MaxMind or the mirror |
+| `NAI_SECURITY_GEOIP_RELEASE` | `str` | Mirror release tag `download_geoip` fetches without MaxMind keys. Empty means `--release` is needed |
+| `NAI_SECURITY_GEOIP_SHA256` | `str` | Expected SHA-256 of that release's `.mmdb`. Used only for the release in `NAI_SECURITY_GEOIP_RELEASE`; change both together |
+| `NAI_SECURITY_FEED_TIMEOUT` | `float` | Timeout in seconds for each public list download: Spamhaus, Tor, disposable domains, ai-robots-txt, crawler ranges |
+| `NAI_SECURITY_FEED_REFETCH_SECONDS` | `int` | Fewest seconds between two Spamhaus or Tor downloads |
+| `NAI_SECURITY_CLOUDFLARE_API_TOKEN` | `str`, secret | Token with *Firewall Services: Edit*, for `push_blocks_to_edge` |
+| `NAI_SECURITY_CLOUDFLARE_ZONE_ID` | `str` | Zone the edge rules go to; set this or the account ID |
+| `NAI_SECURITY_CLOUDFLARE_ACCOUNT_ID` | `str` | Account the edge rules go to, instead of one zone |
+| `NAI_SECURITY_CLOUDFLARE_TIMEOUT` | `float` | Cloudflare API timeout in seconds |
+| `NAI_SECURITY_EDGE_BATCH` | `int` | Rules created, and rules removed, per block type per run |
+| `NAI_SECURITY_TURNSTILE_SITE_KEY` | `str` | Cloudflare Turnstile site key for `challenge_auto_blocks` |
+| `NAI_SECURITY_TURNSTILE_SECRET_KEY` | `str`, secret | Turnstile secret; it also verifies signup CAPTCHAs |
+| `NAI_SECURITY_CHALLENGE_PASS_MINUTES` | `int` | How long a solved challenge lets the IP through |
+| `NAI_SECURITY_CAPTCHA_PROVIDER` | `str` | `turnstile`, `altcha` (self-hosted, `nai-security[altcha]`), or the dotted path of a class with `verify(token, ip)` |
+| `NAI_SECURITY_CAPTCHA_TIMEOUT` | `float` | Siteverify timeout in seconds |
+| `NAI_SECURITY_CAPTCHA_RETRIES` | `int` | Retries on network errors and 5xx |
+| `NAI_SECURITY_CAPTCHA_HOSTNAMES` | `csv` | Hostnames a token must be solved on (exact match). Empty accepts any site |
+| `NAI_SECURITY_MX_TIMEOUT` | `float` | MX lookup timeout in seconds for `mx_check_enabled` |
+| `NAI_SECURITY_MX_CACHE_SECONDS` | `int` | How long an MX lookup is cached |
+| `NAI_SECURITY_PWNED_TIMEOUT` | `float` | Pwned Passwords API timeout in seconds; on a timeout the password is not checked |
+| `NAI_SECURITY_RISK_SIGNALS` | `csv` | Dotted paths of the signal functions, each `(context) -> (points, reason) \| None` |
+| `NAI_SECURITY_RISK_POINTS` | `JSON` | Points per risk signal. This is the whole table: it is not merged over built-in points, and each of the eight names needs an integer |
+| `NAI_SECURITY_RISK_CAPTCHA_WINDOW_MINUTES` | `int` | CAPTCHA failures from the signup IP count within this many minutes of signup |
+| `NAI_SECURITY_RISK_REALERT_HOURS` | `int` | Hours before the same account is acted on again |
+| `NAI_SECURITY_SWEEP_BATCH` | `int` | Accounts per risk sweep |
+| `NAI_SECURITY_EXPIRY_BATCH` | `int` | Accounts per unverified-expiry run |
+| `NAI_SECURITY_EMAIL_VERIFIED_CHECK` | `str` | Dotted path to `(user) -> bool` for accounts counted as verified. Empty uses django-allauth |
+| `NAI_SECURITY_PROTECTED_ACCOUNT_CHECK` | `str` | Dotted path to `(user) -> bool` for accounts never auto-locked. Empty protects only staff, superusers and whitelisted users |
+| `NAI_SECURITY_ALERTS_PER_HOUR` | `int` | Alert cap |
+| `NAI_SECURITY_TELEGRAM_BOT_TOKEN` | `str`, secret | Telegram bot for alerts, with `telegram_notifications` on |
+| `NAI_SECURITY_TELEGRAM_CHAT_ID` | `str` | Telegram chat the alerts go to |
+| `NAI_SECURITY_TELEGRAM_TIMEOUT` | `float` | Telegram send timeout in seconds |
+| `NAI_SECURITY_LOG_CLEANUP_BATCH` | `int` | `SecurityLog` rows deleted per batch by `security.cleanup_security_logs` |
+| `NAI_SECURITY_LOG_SEAL_CHUNK_SIZE` | `int` | `SecurityLog` rows read per database round trip while sealing or verifying the log |
+| `NAI_SECURITY_LOG_SIGNING_KEY` | `str`, secret | HMAC-SHA256 key for log seals: empty, or at least 32 characters. See *Sealed security log* |
+| `NAI_SECURITY_LOG_MLDSA_SEED` | `str`, secret | ML-DSA-65 seed for log seals, in hex. Empty turns ML-DSA seals off |
+| `NAI_SECURITY_CSP_REPORT_MAX_BYTES` | `int` | Largest CSP report body accepted; larger is refused with 413 |
+| `NAI_SECURITY_CSP_REPORTS_PER_POST` | `int` | Violations logged from one POST |
+| `NAI_SECURITY_CSP_REPORTS_PER_HOUR` | `int` | CSP reports accepted per client an hour |
+| `NAI_SECURITY_SECURITY_TXT` | `JSON` | RFC 9116 fields for the `security.txt` view, e.g. `{"Contact":"mailto:security@example.com","Expires":"2027-06-30T00:00:00Z"}`. `{}` answers 404 |
 
 ### Reverse proxies
 
@@ -117,8 +117,7 @@ falls back to `REMOTE_ADDR`.
 
 **The count alone is not a trust decision.** A forwarded chain is only honoured when `REMOTE_ADDR` —
 the one address a client cannot set — is an approved proxy, listed in `NAI_SECURITY_APPROVED_PROXIES`.
-The recommended value approves loopback and the private ranges (`127.0.0.0/8`, `::1/128`, `10/8`,
-`172.16/12`, `192.168/16`, `fc00::/7`), which covers nginx or gunicorn on the same host or network. A proxy
+For nginx or gunicorn on the same host or network, list loopback and the private ranges it uses. A proxy
 that reaches the app from a **public** address — a cloud load balancer, a CDN such as Cloudflare — must be
 added:
 
@@ -147,11 +146,10 @@ An exempt path skips **every** check — IP, country, user-agent and path blocki
 before `SecuritySettings` is loaded. That is deliberate: it is what lets `/health/` still answer when
 the database is down. It also means an exempt path is entirely unprotected, so keep the list short.
 
-The recommended list is `/health/`, `/health`, `/ready/`, `/ready` and `/favicon.ico`. The value is the
-whole list, and an empty value exempts nothing. To add `/metrics/` and a subtree:
+List your health checks here. The value is the whole list, and an empty value exempts nothing. With a subtree:
 
 ```bash
-NAI_SECURITY_EXEMPT_PATHS=/health/,/health,/ready/,/ready,/favicon.ico,/metrics/,/exports/*
+NAI_SECURITY_EXEMPT_PATHS=/health/,/health,/metrics/,/exports/*
 ```
 
 A trailing `*` exempts a prefix, which is the only way to exempt a parameterized route such as
@@ -217,9 +215,8 @@ MIDDLEWARE = [
 Django unwinds the response through middleware in reverse, so listing it **first** is what lets it
 strip headers added by everything below it.
 
-`NAI_SECURITY_STRIP_HEADERS` is the whole list. The recommended value is `Server`, `X-Powered-By`,
-`X-AspNet-Version`, `X-AspNetMvc-Version`, `X-Runtime`, `X-Generator`, `X-Drupal-Cache`, `X-Varnish`. A
-shorter list, or an empty value to strip nothing:
+`NAI_SECURITY_STRIP_HEADERS` is the whole list: name every response header that tells a visitor what you run. An
+empty value strips nothing:
 
 ```bash
 NAI_SECURITY_STRIP_HEADERS=Server,X-Powered-By
@@ -269,6 +266,7 @@ python manage.py check --deploy
 | `nai_security.W025` | `SESSION_COOKIE_SAMESITE` or `CSRF_COOKIE_SAMESITE` is `'None'` or `False`, so the cookie travels on cross-site requests |
 | `nai_security.W026` | `USE_X_FORWARDED_HOST` is on without `NAI_SECURITY_TRUST_PROXY_HEADERS` and `NAI_SECURITY_APPROVED_PROXIES`, so the client controls the Host |
 | `nai_security.W027` | `captcha_enabled` with `NAI_SECURITY_CAPTCHA_PROVIDER = 'altcha'` but the `altcha` package is not installed |
+| `nai_security.W028` | `private_paths` is set without PyJWT or cryptography (`nai-security[access]`), so every private page answers 503 |
 
 `W005` and `W006` do inspect settings, but ones Django's own checks miss: `security.W020` fires only
 when `ALLOWED_HOSTS` is **empty**, so `['*']` — the configuration that actually enables host-header
@@ -390,7 +388,7 @@ What it does not cover:
 `auto` (IPv6 auto-blocks), `spamhaus` and `tor`. Turning a feed off stops its rows blocking at once and the next
 sync deletes them. A feed is refused whole when it holds a private or over-broad range or fewer entries than
 expected; entries covering a whitelisted IP or approved proxy are dropped. Each feed is fetched at most once per
-`NAI_SECURITY_FEED_REFETCH_SECONDS` (an hour recommended). Spamhaus DROP data is © The Spamhaus Project, free for this use.
+`NAI_SECURITY_FEED_REFETCH_SECONDS`. Spamhaus DROP data is © The Spamhaus Project, free for this use.
 
 ## Crawlers
 
@@ -448,7 +446,50 @@ sets a signed cookie bound to the client's IP group. Manual and feed blocks are 
 `SECURE_CSP`, add `https://challenges.cloudflare.com` to `script-src` and `frame-src`, or the widget cannot load.
 `push_blocks_to_edge` mirrors IP blocks and manual/auto network blocks to Cloudflare IP Access Rules (prefixes
 Cloudflare accepts: `/16`, `/24`, `/32` IPv4; `/32`, `/48`, `/64`, `/128` IPv6), and removes the rule when the
-block expires or is deleted.
+block expires or is deleted. With `challenge_auto_blocks` and the Turnstile keys set, an auto-block is sent to Cloudflare
+as a Managed Challenge instead of a block, so a person can still get through; rules sent before 4.1.0 keep their mode
+until the block ends.
+
+## Cloudflare: private pages and origin
+
+Everything here is in `SecuritySettings`, starts empty, and is yours to fill in. Install `nai-security[access]`.
+
+**1. Put the pages behind Cloudflare Access.** In Cloudflare: *Zero Trust → Access controls → Applications → Create new
+application → Self-hosted and private → Add public hostname*. Add each private path (admin, API docs, the OpenAPI
+schema) and an *Allow* policy with your team's emails. In Cloudflare `example.com/docs/*` does not cover
+`example.com/docs`, so add both. Leave health checks and the public API out, or clients are sent to a login page.
+
+**2. List the same paths here.**
+
+| Field | Value |
+| --- | --- |
+| `private_paths` | One path per line. A line covers everything below it; `*` matches anything, slashes too. Write the path as Django sees it |
+| `access_team_domain` | Your team domain, ending in `.cloudflareaccess.com` |
+| `access_audiences` | The application's *Application Audience (AUD) Tag*, from *Additional settings*; one per line |
+
+Cloudflare signs a token into every request Access lets through. The server checks its signature, team, application and
+expiry, so a request sent straight to the server, past Cloudflare, gets 403. It is logged as `PRIVATE_PATH` and counts
+toward an auto-block; one another site's page triggered is logged as `PRIVATE_PATH_CROSS_SITE` and never does. No one is
+exempt: not an allowlisted IP, not a signed-in user. When the token cannot be checked (Cloudflare's keys unreachable,
+the cache down, or the extra missing: `nai_security.W028`), the page answers 503 and nobody is blamed. A path in
+`NAI_SECURITY_EXEMPT_PATHS` skips this check too.
+
+**3. Refuse requests that skip Cloudflare.** `manage.py cloudflare_secret` prints a header and a secret derived from your
+`SECRET_KEY`. In Cloudflare: *Rules → Create rule → Request Header Transform Rule*, all incoming requests, *Set static*.
+Then turn on `cloudflare_only`. A request without the header gets 403 and is logged as `ORIGIN_BYPASS`, which never
+blocks an IP, so a deleted rule cannot get your visitors blocked. Allowing only Cloudflare's IP ranges is not enough: every
+Cloudflare customer shares them. Before changing `SECRET_KEY`, put the old one in `SECRET_KEY_FALLBACKS`, then update
+the rule.
+
+**You cannot lock yourself out from the admin.** A save that would close this page to the request making it is refused.
+Requests from the server itself always pass. If a rule or application is deleted in Cloudflare later, clear the fields
+from a shell on the server: `SecuritySettings.load()`, set the fields, `save()`.
+
+**4. Check from outside:**
+
+```bash
+python manage.py check_endpoints https://example.com --private /docs/ --private /openapi.json --public /health/
+```
 
 ## CSP reports and security.txt
 
@@ -461,7 +502,7 @@ urlpatterns = [
 ]
 ```
 
-Point `report-uri` (and a `report-to` endpoint) at `/security/csp-report/`. Reports over `NAI_SECURITY_CSP_REPORT_MAX_BYTES` (64 KB recommended) or past the
+Point `report-uri` (and a `report-to` endpoint) at `/security/csp-report/`. Reports over `NAI_SECURITY_CSP_REPORT_MAX_BYTES` or past the
 hourly cap are refused; each violation is logged as `CSP_VIOLATION`. Any page can send reports in a visitor's
 name, so `CSP_VIOLATION`, `CHALLENGE_PASSED`, `PWNED_PASSWORD` and `HONEYPOT_CROSS_SITE` never count toward an
 auto-block.

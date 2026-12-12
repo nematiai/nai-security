@@ -142,7 +142,7 @@ Every allauth signup is also scored for risk; see [[Automated-Account-Response]]
 | `NAI_SECURITY_MX_CACHE_SECONDS` | MX answer cache |
 | `NAI_SECURITY_IPV6_PREFIX` | IPv6 prefix counted as one IP for `signup_auto_block_min_ips` |
 
-All are required and set in `.env`. Format and recommended values: [[Configuration]] → *Django settings*.
+All are required and set in `.env`. Format: [[Configuration]] → *Django settings*.
 
 ## Deploy checks
 

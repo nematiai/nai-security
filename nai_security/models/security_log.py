@@ -35,6 +35,9 @@ class SecurityLog(models.Model):
         ('AGENTIC_ATTACK', 'AI Attack Agent'),
         ('AGENTIC_CROSS_SITE', 'AI Agent Marker From Another Page'),
         ('ROTATING_PROBE', 'Probing From Many Rotating IPs'),
+        ('PRIVATE_PATH', 'Private Page Without Cloudflare Access'),
+        ('PRIVATE_PATH_CROSS_SITE', 'Private Page Requested by Another Site'),
+        ('ORIGIN_BYPASS', 'Request That Skipped Cloudflare'),
     ]
 
     SEVERITY_CHOICES = [
@@ -103,6 +106,9 @@ class SecurityLog(models.Model):
             'AGENTIC_ATTACK': 'high',
             'AGENTIC_CROSS_SITE': 'low',
             'ROTATING_PROBE': 'high',
+            'PRIVATE_PATH': 'high',
+            'PRIVATE_PATH_CROSS_SITE': 'low',
+            'ORIGIN_BYPASS': 'high',
         }
 
         return cls.objects.create(

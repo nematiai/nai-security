@@ -57,6 +57,9 @@ NOT_OFFENCES = (
     'SIGNUP_VELOCITY',
     'AGENTIC_CROSS_SITE',
     'ROTATING_PROBE',
+    'PRIVATE_PATH_CROSS_SITE',
+    # A broken Transform Rule makes every visitor look like a bypass; blocking them all would outlive the fix.
+    'ORIGIN_BYPASS',
 )
 
 

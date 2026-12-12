@@ -11,6 +11,7 @@ from ..utils import get_client_ip, get_country_from_ip, is_local_request
 from .checks import HOSTILE, escalate_reader, note_reader, screen
 from .ip_blocks import ip_block_response
 from .lookups import get_user_exemption, is_ip_whitelisted, validate_middleware_order
+from .origin import origin_refusal
 from .rate_limit import RateLimitLoggingMiddleware  # noqa: F401  back-compat re-export
 
 logger = logging.getLogger(__name__)
@@ -18,7 +19,8 @@ logger = logging.getLogger(__name__)
 
 class SecurityMiddleware:
     """
-    Checks, in order: whitelisted IPs, whitelisted users, blocked IPs, then middleware.checks.screen
+    Checks, in order: middleware.origin (came through Cloudflare, private pages), whitelisted IPs,
+    whitelisted users, blocked IPs, then middleware.checks.screen
     (honeypot, crawler claims, user agents, dangerous paths, signatures, countries).
 
     MUST be placed AFTER django.contrib.auth.middleware.AuthenticationMiddleware
@@ -49,6 +51,10 @@ class SecurityMiddleware:
             logger.exception("SECURITY_SETTINGS_UNAVAILABLE: %s", request.path)
             return HttpResponse("Service unavailable", status=503)
 
+        refusal = origin_refusal(request, settings, lambda action: self._log_origin(request, ip_address, action))
+        if refusal is not None:
+            return self._observed(request, refusal, ip_address, settings)
+
         if is_ip_whitelisted(ip_address):
             return self.get_response(request)
 
@@ -58,6 +64,10 @@ class SecurityMiddleware:
             return self.get_response(request)
 
         response = self._screen(request, settings, ip_address, exemption) or self.get_response(request)
+        return self._observed(request, response, ip_address, settings)
+
+    @staticmethod
+    def _observed(request, response, ip_address, settings):
         if response is not None and settings.rotating_probe_ips:
             observe(request, response, ip_address, settings)
         return response
@@ -84,6 +94,10 @@ class SecurityMiddleware:
         if refusal is None and settings.agentic_detection_enabled:
             note_reader(ip_address, user_agent)
         return refusal
+
+    def _log_origin(self, request, ip_address, action):
+        user_agent = request.META.get('HTTP_USER_AGENT', '')
+        self._log_block(ip_address, action, request, get_country_from_ip(ip_address), user_agent)
 
     def _log_block(self, ip_address, action, request, country_code, user_agent, details=''):
         SecurityLog.log_event(

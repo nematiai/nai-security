@@ -59,6 +59,26 @@ class EdgeTest(TestCase):
         self.assertEqual(BlockedIP.objects.get(ip_address='6.6.6.6').edge_rule_id, 'new')
         self.assertEqual(BlockedIP.objects.get(ip_address='7.7.7.7').edge_rule_id, '')
 
+    def test_a_visitor_the_app_would_challenge_is_challenged_at_the_edge(self):
+        """'block' there meant nobody ever reached the app's Turnstile page."""
+        BlockedIP.objects.create(ip_address='6.6.6.6', is_auto_blocked=True)
+        BlockedIP.objects.create(ip_address='7.7.7.7')
+        keys = {'NAI_SECURITY_TURNSTILE_SITE_KEY': 's', 'NAI_SECURITY_TURNSTILE_SECRET_KEY': 'k'}
+
+        def modes():
+            BlockedIP.objects.update(edge_rule_id='')
+            answer = FakeResponse({'result': {'id': 'new'}})
+            with mock.patch('nai_security.edge.requests.post', return_value=answer) as post:
+                edge.push_edge_blocks()
+            sent = [c.kwargs['json'] for c in post.call_args_list]
+            return {body['configuration']['value']: body['mode'] for body in sent}
+
+        self.assertEqual(modes(), {'6.6.6.6': 'block', '7.7.7.7': 'block'})
+        set_security(challenge_auto_blocks=True)
+        self.assertEqual(modes()['6.6.6.6'], 'block')
+        with override_settings(**keys):
+            self.assertEqual(modes(), {'6.6.6.6': 'managed_challenge', '7.7.7.7': 'block'})
+
     def test_a_bulk_delete_removes_the_edge_rules_after_commit(self):
         BlockedIP.objects.create(ip_address='6.6.6.6', edge_rule_id='r1')
         BlockedNetwork.objects.create(cidr='23.0.0.0/16', edge_rule_id='r2')

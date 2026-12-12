@@ -30,9 +30,8 @@ if it was missing, so restart them after each install.
 | `--output <path>` | `GEOIP_PATH` (`NAI_SECURITY_GEOIP_ASN_PATH` for ASN) | Where to write the `.mmdb` |
 
 `--release` and `--sha256` apply to the mirror only; MaxMind downloads are checked against MaxMind's published
-SHA-256. The command has no pinned release of its own: the recommended `.env` sets
-`NAI_SECURITY_GEOIP_RELEASE=2026.09.01` and that release's digest in `NAI_SECURITY_GEOIP_SHA256`. Change both
-together. **A release with no checksum fails**: the
+SHA-256. The command has no pinned release of its own: set
+`NAI_SECURITY_GEOIP_RELEASE` and that release's digest in `NAI_SECURITY_GEOIP_SHA256`, and change both together. **A release with no checksum fails**: the
 command raises `CommandError`, installs nothing, and prints the digest it saw so you can re-run with
 `--sha256 <digest>` once you trust those bytes — or with `--allow-unverified`. Country attribution
 drives country blocking and allowlist mode, so an unverified mirror is a real exposure.
@@ -70,6 +69,23 @@ python manage.py verify_security_log --retention-days 90     # seals older than 
 ```
 
 `seal_security_log` refuses to run when seals were deleted behind the head it last wrote; verify first.
+
+## check_endpoints
+
+Checks from outside that private pages are closed and public ones open, with one request per page (plus its redirects).
+
+```bash
+python manage.py check_endpoints https://example.com --private /docs/ --public /health/
+```
+
+Give one or more of your own sites. `--private` and `--public` can be repeated; the lines of `private_paths` without a `*`
+are checked as private too. A private page passes when Cloudflare Access, 401, 403 or 404 answers. The command exits
+non-zero when a private page opens, a public one does not, or a site is down, so it can run in a pipeline or from cron.
+
+## cloudflare_secret
+
+Prints the header and secret that a Cloudflare Transform Rule must add before `cloudflare_only` is turned on. Treat the
+output as a secret. See [[Configuration]] → *Cloudflare: private pages and origin*.
 
 ## sync_security_lists
 

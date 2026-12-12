@@ -84,6 +84,8 @@ class SecurityLogAdmin(DashboardMixin, ModelAdmin):
         "FAKE_CRAWLER": "#e83e8c",
         "AGENTIC_ATTACK": "#dc3545",
         "ROTATING_PROBE": "#dc3545",
+        "PRIVATE_PATH": "#dc3545",
+        "ORIGIN_BYPASS": "#dc3545",
     }
 
     SEVERITY_COLORS = {

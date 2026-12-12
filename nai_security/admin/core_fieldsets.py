@@ -56,6 +56,14 @@ CORE_FIELDSETS = (
         },
     ),
     (
+        "Cloudflare: Private Pages and Origin",
+        {
+            "fields": ("private_paths", "access_team_domain", "access_audiences", "cloudflare_only"),
+            "description": "Set the pages up in Cloudflare Access first, then list them here. The server checks the "
+            "same sign-in, so a request sent straight to it is refused too. Needs nai-security[access].",
+        },
+    ),
+    (
         "Feeds",
         {
             "fields": (

@@ -21,20 +21,16 @@ Only active accounts are scored, and only while `auto_response_enabled` is on. `
 ## Signals and points
 
 `NAI_SECURITY_RISK_SIGNALS` lists the signal functions as dotted paths. `NAI_SECURITY_RISK_POINTS` is a JSON
-object of points. Both are required; the recommended values:
+object of points. Both are required:
 
-| Signal (`nai_security.response.scoring.`) | Fires when | Point names (recommended) |
+| Signal (`nai_security.response.scoring.`) | Fires when | Point names |
 |-------------------------------------------|------------|---------------------------|
-| `blocked_domain` | The email domain matches an active Blocked Domains row, its own or a parent's with `include_subdomains`; the reason says whether the row was added before or after signup | `blocked_domain` (50) |
-| `undeliverable_domain` | The domain is reserved or, with `mx_check_enabled`, has no mail server | `undeliverable_domain` (30), plus `verified_undeliverable` (40) when the account is verified anyway |
-| `signup_burst` | A per-domain `SIGNUP_VELOCITY` trip for the account's registrable domain within `signup_domain_window_minutes` of signup | `signup_burst` (30) |
-| `many_countries` | Logins from `risk_country_count` countries or more within `risk_country_hours` | `many_countries` (30) |
-| `suspicious_logins` | Login History rows flagged suspicious | `suspicious_login` (15) each, at most `suspicious_login_cap` (45) |
-| `captcha_failures` | `CAPTCHA_FAIL` from the signup IP (else the first login IP) within `NAI_SECURITY_RISK_CAPTCHA_WINDOW_MINUTES` of signup | `captcha_failures` (20) |
-
-```dotenv
-NAI_SECURITY_RISK_POINTS='{"blocked_domain":50,"undeliverable_domain":30,"verified_undeliverable":40,"signup_burst":30,"many_countries":30,"suspicious_login":15,"suspicious_login_cap":45,"captcha_failures":20}'
-```
+| `blocked_domain` | The email domain matches an active Blocked Domains row, its own or a parent's with `include_subdomains`; the reason says whether the row was added before or after signup | `blocked_domain` |
+| `undeliverable_domain` | The domain is reserved or, with `mx_check_enabled`, has no mail server | `undeliverable_domain`, plus `verified_undeliverable` when the account is verified anyway |
+| `signup_burst` | A per-domain `SIGNUP_VELOCITY` trip for the account's registrable domain within `signup_domain_window_minutes` of signup | `signup_burst` |
+| `many_countries` | Logins from `risk_country_count` countries or more within `risk_country_hours` | `many_countries` |
+| `suspicious_logins` | Login History rows flagged suspicious | `suspicious_login` each, at most `suspicious_login_cap` |
+| `captcha_failures` | `CAPTCHA_FAIL` from the signup IP (else the first login IP) within `NAI_SECURITY_RISK_CAPTCHA_WINDOW_MINUTES` of signup | `captcha_failures` |
 
 `NAI_SECURITY_RISK_POINTS` is the whole table, not merged over built-in points. Django refuses to start unless
 each of the eight names holds an integer. Extra keys are allowed.
@@ -176,7 +172,7 @@ See [[Celery-Tasks]].
 | `NAI_SECURITY_PROTECTED_ACCOUNT_CHECK` | Protected-account predicate |
 | `NAI_SECURITY_ALERTS_PER_HOUR` | Alert cap |
 
-All are required and set in `.env`. Format and recommended values: [[Configuration]] → *Django settings*.
+All are required and set in `.env`. Format: [[Configuration]] → *Django settings*.
 
 ## Deploy checks
 

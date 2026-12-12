@@ -1,7 +1,7 @@
 """Deployment checks for the URL surface and the response/host configuration.
 
 Response headers, Host and CORS (W004-W006) live in checks_headers, the perimeter's own
-settings (W007, W008) in checks_perimeter, published files (W009) in checks_files, the CSP
+settings (W007, W008, W028) in checks_perimeter, published files (W009) in checks_files, the CSP
 header (W010) in checks_csp, JWT signing (W011) in checks_jwt and Django settings its own checks
 skip (W023-W026) in checks_settings; all are re-exported here
 so nai_security.checks stays the single import surface.
@@ -28,7 +28,11 @@ from .checks_headers import (  # noqa: F401
     check_fingerprint_headers,
 )
 from .checks_jwt import check_quantum_vulnerable_jwt  # noqa: F401
-from .checks_perimeter import check_geoip_database, check_trusted_proxy_depth  # noqa: F401
+from .checks_perimeter import (  # noqa: F401
+    check_access_dependency,
+    check_geoip_database,
+    check_trusted_proxy_depth,
+)
 from .checks_settings import (  # noqa: F401
     check_forwarded_host,
     check_password_hasher,

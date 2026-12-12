@@ -73,11 +73,11 @@ def forget_rule(rule_id: str) -> None:
     transaction.on_commit(remove)
 
 
-def _create(endpoint: str, value: str, reason: str) -> str | None:
+def _create(endpoint: str, value: str, reason: str, mode: str) -> str | None:
     config = configuration(value)
     if config is None:
         return None
-    body: dict[str, Any] = {'mode': 'block', 'configuration': config, 'notes': f"nai-security: {reason}"[:500]}
+    body: dict[str, Any] = {'mode': mode, 'configuration': config, 'notes': f"nai-security: {reason}"[:500]}
     try:
         response = requests.post(endpoint, json=body, headers=_headers(), timeout=_timeout())
         response.raise_for_status()
@@ -88,20 +88,25 @@ def _create(endpoint: str, value: str, reason: str) -> str | None:
 
 
 def push_edge_blocks() -> dict:
+    from .challenge import configured
     from .models import BlockedIP, BlockedNetwork, SecuritySettings
 
     endpoint = _endpoint()
-    if not SecuritySettings.get_settings().push_blocks_to_edge or not endpoint:
+    security = SecuritySettings.get_settings()
+    if not security.push_blocks_to_edge or not endpoint:
         return {'status': 'disabled'}
     live = Q(is_active=True) & unexpired()
     batch = int(settings.NAI_SECURITY_EDGE_BATCH)
     created = removed = 0
+    # A visitor the app would challenge must be able to reach the challenge.
+    auto_mode = 'managed_challenge' if security.challenge_auto_blocks and configured() else 'block'
     for model, field, scope in (
         (BlockedIP, 'ip_address', Q()),
         (BlockedNetwork, 'cidr', Q(source__in=('manual', 'auto'))),
     ):
         for row in model.objects.filter(live & scope, edge_rule_id='')[:batch]:
-            rule_id = _create(endpoint, getattr(row, field), row.reason or 'blocked')
+            mode = auto_mode if row.is_auto_blocked else 'block'
+            rule_id = _create(endpoint, getattr(row, field), row.reason or 'blocked', mode)
             if rule_id:
                 model.objects.filter(pk=row.pk).update(edge_rule_id=rule_id)
                 created += 1

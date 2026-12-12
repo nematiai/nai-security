@@ -28,6 +28,7 @@ Django security package: IP, network, country, email and user-agent blocking, ra
 - **Login Attacks** - Credential-stuffing detection, Have I Been Pwned password check, hosting-network flags (GeoLite2-ASN)
 - **Honeypots** - Decoy paths and a hidden form field
 - **AI Attack Agents** - Agentic attack frameworks (ARTEX, HexStrike, CyberStrikeAI, Decepticon) refused and their IP blocked on the first request; an AI page reader followed by hostile traffic blocked; probing spread over rotating proxy IPs alerted
+- **Private pages and origin** - Admin, API docs and schema open only to your team through Cloudflare Access, checked on your server too; requests that skip Cloudflare refused
 - **Challenge & Edge** - Turnstile challenge for auto-blocked visitors; blocks pushed to Cloudflare
 - **Alerts & Dashboard** - Email / Telegram alerts, admin security dashboard, CSP report endpoint, `security.txt`
 - **Login History** - Track user logins with anomaly detection
@@ -59,6 +60,8 @@ Background tasks extra (not included in `[all]`):
 pip install nai-security[celery]
 ```
 
+Private pages extra (not included in `[all]`): `[access]` to check Cloudflare Access sign-ins.
+
 Signup protection extras (not included in `[all]`): `[dns]` for the MX check, `[psl]` to count signup limits
 per registrable domain.
 
@@ -70,13 +73,10 @@ pip install git+https://github.com/nematiai/nai-security.git
 
 ## Configuration (required)
 
-nai-security ships no defaults. Every `NAI_SECURITY_*` setting and `GEOIP_PATH` (64 keys) must be set. If one is
-missing, Django does not start: `manage.py`, `runserver`, WSGI and ASGI raise
-`ImproperlyConfigured: nai-security settings: missing <KEY>, ...`. The message names every missing key, never a
-value. A list setting that is not a list, a JSON setting that is not an object, or a `NAI_SECURITY_RISK_POINTS`
-without an integer for each of its eight point names is refused the same way.
+nai-security ships no values for its settings: every `NAI_SECURITY_*` setting and `GEOIP_PATH` is yours to set. If one is missing, Django does not start and the error names each missing key, never a value. Every key, its
+format and what it controls: [Configuration](https://nematiai.github.io/nai-security/Configuration/).
 
-Load the settings from the environment in `settings.py`:
+Load them from the environment in `settings.py`, or set them from your own config loader:
 
 ```python
 from nai_security.conf import from_environ
@@ -84,121 +84,11 @@ from nai_security.conf import from_environ
 globals().update(from_environ())
 ```
 
-`from_environ()` reads every key from `os.environ`, with no fallback. Fill the environment from your `.env`, for
-example with docker compose `env_file`. It raises listing every key that is missing or cannot be parsed. You may
-set the Django settings from your own config loader instead, as long as every key is set.
-
-Add this block to your `.env`. Each value is the recommended one. Numbers are digits, lists are comma lists
-(blanks are dropped, so an empty value is an empty list), and JSON objects sit in single quotes.
-
-```dotenv
-# Client IP and proxies
-NAI_SECURITY_TRUST_PROXY_HEADERS=0
-NAI_SECURITY_APPROVED_PROXIES=127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7
-NAI_SECURITY_IPV6_PREFIX=64
-NAI_SECURITY_EXEMPT_PATHS=/health/,/health,/ready/,/ready,/favicon.ico
-
-# Cache times (seconds)
-NAI_SECURITY_SETTINGS_CACHE_SECONDS=300
-NAI_SECURITY_RULE_CACHE_SECONDS=300
-NAI_SECURITY_BLOCK_MISS_CACHE_SECONDS=30
-NAI_SECURITY_WHITELIST_CACHE_SECONDS=300
-NAI_SECURITY_GEOIP_CACHE_SECONDS=3600
-NAI_SECURITY_NETWORK_INDEX_MAX_AGE=300
-
-# Request and response checks
-NAI_SECURITY_SIGNATURE_MAX_BYTES=4096
-NAI_SECURITY_PASSIVE_MAX_BYTES=65536
-NAI_SECURITY_UA_REGEX_MAX_LENGTH=512
-NAI_SECURITY_HONEYPOT_FIELD=nai_hp
-NAI_SECURITY_STRIP_HEADERS=Server,X-Powered-By,X-AspNet-Version,X-AspNetMvc-Version,X-Runtime,X-Generator,X-Drupal-Cache,X-Varnish
-
-# Block counters
-NAI_SECURITY_BLOCK_COUNT_FLUSH_THRESHOLD=100
-NAI_SECURITY_BLOCK_COUNT_TTL=604800
-NAI_SECURITY_BLOCK_COUNT_FLUSH_SECONDS=300
-NAI_SECURITY_BLOCK_COUNT_LOCK_SECONDS=30
-
-# GeoIP and hosting networks (an empty path turns that lookup off)
-GEOIP_PATH=/var/lib/geoip/GeoLite2-Country.mmdb
-NAI_SECURITY_GEOIP_ASN_PATH=
-NAI_SECURITY_HOSTING_ASNS=16509,14618,396982,8075,14061,16276,24940,213230,63949,20473,45102,132203,31898,51167,12876,60781,28753,9009,212238,36352
-NAI_SECURITY_MAXMIND_ACCOUNT_ID=
-NAI_SECURITY_MAXMIND_LICENSE_KEY=
-NAI_SECURITY_GEOIP_DOWNLOAD_TIMEOUT=120
-NAI_SECURITY_GEOIP_RELEASE=2026.09.01
-NAI_SECURITY_GEOIP_SHA256=7e5e06e029f44384ea9a6f086b20b6a09614922b9161de69b90a2598cf14225b
-
-# Public feeds
-NAI_SECURITY_FEED_TIMEOUT=30
-NAI_SECURITY_FEED_REFETCH_SECONDS=3600
-
-# Cloudflare edge and challenge
-NAI_SECURITY_CLOUDFLARE_API_TOKEN=
-NAI_SECURITY_CLOUDFLARE_ZONE_ID=
-NAI_SECURITY_CLOUDFLARE_ACCOUNT_ID=
-NAI_SECURITY_CLOUDFLARE_TIMEOUT=15
-NAI_SECURITY_EDGE_BATCH=200
-NAI_SECURITY_TURNSTILE_SITE_KEY=
-NAI_SECURITY_TURNSTILE_SECRET_KEY=
-NAI_SECURITY_CHALLENGE_PASS_MINUTES=60
-
-# Signup CAPTCHA, email domains, breached passwords
-NAI_SECURITY_CAPTCHA_PROVIDER=turnstile
-NAI_SECURITY_CAPTCHA_TIMEOUT=10
-NAI_SECURITY_CAPTCHA_RETRIES=1
-NAI_SECURITY_CAPTCHA_HOSTNAMES=
-NAI_SECURITY_MX_TIMEOUT=2
-NAI_SECURITY_MX_CACHE_SECONDS=86400
-NAI_SECURITY_PWNED_TIMEOUT=3
-
-# Automated account response
-NAI_SECURITY_RISK_SIGNALS=nai_security.response.scoring.blocked_domain,nai_security.response.scoring.undeliverable_domain,nai_security.response.scoring.signup_burst,nai_security.response.scoring.many_countries,nai_security.response.scoring.suspicious_logins,nai_security.response.scoring.captcha_failures
-NAI_SECURITY_RISK_POINTS='{"blocked_domain":50,"undeliverable_domain":30,"verified_undeliverable":40,"signup_burst":30,"many_countries":30,"suspicious_login":15,"suspicious_login_cap":45,"captcha_failures":20}'
-NAI_SECURITY_RISK_CAPTCHA_WINDOW_MINUTES=60
-NAI_SECURITY_RISK_REALERT_HOURS=24
-NAI_SECURITY_SWEEP_BATCH=1000
-NAI_SECURITY_EXPIRY_BATCH=500
-NAI_SECURITY_EMAIL_VERIFIED_CHECK=
-NAI_SECURITY_PROTECTED_ACCOUNT_CHECK=
-
-# Alerts
-NAI_SECURITY_ALERTS_PER_HOUR=30
-NAI_SECURITY_TELEGRAM_BOT_TOKEN=
-NAI_SECURITY_TELEGRAM_CHAT_ID=
-NAI_SECURITY_TELEGRAM_TIMEOUT=10
-
-# Security log
-NAI_SECURITY_LOG_CLEANUP_BATCH=5000
-NAI_SECURITY_LOG_SEAL_CHUNK_SIZE=2000
-NAI_SECURITY_LOG_SIGNING_KEY=
-NAI_SECURITY_LOG_MLDSA_SEED=
-
-# CSP reports and security.txt
-NAI_SECURITY_CSP_REPORT_MAX_BYTES=65536
-NAI_SECURITY_CSP_REPORTS_PER_POST=20
-NAI_SECURITY_CSP_REPORTS_PER_HOUR=100
-NAI_SECURITY_SECURITY_TXT='{}'
-```
-
-- **Secrets stay empty in this block.** `NAI_SECURITY_MAXMIND_LICENSE_KEY`, `NAI_SECURITY_CLOUDFLARE_API_TOKEN`,
-  `NAI_SECURITY_TURNSTILE_SECRET_KEY`, `NAI_SECURITY_TELEGRAM_BOT_TOKEN`, `NAI_SECURITY_LOG_SIGNING_KEY` and
-  `NAI_SECURITY_LOG_MLDSA_SEED` must be present, and empty turns that feature off. Put real values only in the
-  `.env` on the server.
-- **Production `.env` is placed on the server by hand.** Never commit it and never copy it into an image.
-- **Empty means off.** Empty `GEOIP_PATH`: no country lookups. Empty `NAI_SECURITY_GEOIP_ASN_PATH`: no hosting
-  checks. Empty `NAI_SECURITY_CAPTCHA_HOSTNAMES`: tokens from any site. Empty `NAI_SECURITY_EMAIL_VERIFIED_CHECK`:
-  django-allauth decides. `NAI_SECURITY_SECURITY_TXT='{}'`: `security.txt` answers 404.
-- **`NAI_SECURITY_TRUST_PROXY_HEADERS` is the number of reverse proxies, not a boolean.** One nginx = 1, nginx
-  behind Cloudflare = 2. `0` ignores `X-Forwarded-For`, so clients cannot spoof their IP. `X-Real-IP` is never
-  trusted. Get the count wrong and every client IP is wrong; see Configuration → Reverse proxies, and check
-  `nai_security.W007`.
-- **`NAI_SECURITY_APPROVED_PROXIES` says who may set `X-Forwarded-For`.** The recommended list (loopback and the
-  private ranges) covers nginx or gunicorn on the same host. A proxy on a public address (cloud load balancer,
-  CDN) must be added, or all its clients resolve to the proxy. An empty list approves no proxy.
+- **Secrets** must be present too; leave one empty and that feature is off. Never commit your `.env` and never copy it
+  into an image.
+- **`NAI_SECURITY_TRUST_PROXY_HEADERS` is the number of reverse proxies, not a boolean.** Get the count wrong and every
+  client IP is wrong; `check --deploy` reports it as `nai_security.W007`.
 - **An exempt path skips every check.** A trailing `*` exempts a whole subtree.
-
-Every key, its format and what it controls: [Configuration](https://nematiai.github.io/nai-security/Configuration/).
 
 ## Quick Start
 
@@ -230,12 +120,12 @@ MIDDLEWARE = [
 
 `PassiveScanMiddleware` reads every response body it is allowed to see. It is opt-in for that
 reason: add it once you want leak reporting, and cap the read with
-`NAI_SECURITY_PASSIVE_MAX_BYTES` (recommended 65536). It never blocks and never edits a response.
+`NAI_SECURITY_PASSIVE_MAX_BYTES`. It never blocks and never edits a response.
 
 ### 3. Configure Settings
 
-Add every key to `.env` and the loader to `settings.py`, as shown in
-[Configuration (required)](#configuration-required). Without them Django refuses to start.
+Set every key and add the loader, as shown in [Configuration (required)](#configuration-required). Without them Django
+refuses to start.
 
 ### 4. Run Migrations
 
@@ -265,6 +155,7 @@ python manage.py download_geoip
 - `cryptography >= 50` (50.0.0 fixes GHSA-g6cj-pr64-35w5; 49.0.0 fixes GHSA-jwv3-5hgf-82ww and GHSA-m2h6-j472-rp4c) — ML-DSA-65 (post-quantum) signatures on sealed security logs (`pip install nai-security[pq]`); without it, seals can only use HMAC-SHA256
 - `dnspython >= 2.9.2, < 3` (2.9.2 fixes GHSA-vvf4-9x63-8xvv; 2.9.0 fixes GHSA-45c3-73f7-pv4m) — the optional MX-record check on signup domains (`pip install nai-security[dns]`)
 - `publicsuffixlist >= 1.0.2` — counts signups per registrable domain, so random subdomains share one limit (`pip install nai-security[psl]`); without it the exact domain is counted
+- `pyjwt >= 2.15.1, < 3` (MIT) and `cryptography >= 50` — checks Cloudflare Access tokens for private pages (`pip install nai-security[access]`)
 - `altcha >= 2.5.0, < 3` (MIT, no dependencies of its own) — the self-hosted ALTCHA CAPTCHA provider (`pip install nai-security[altcha]`)
 
 ## Signup Protection
@@ -300,11 +191,11 @@ record_signup_attempt(email, ip, success=created)  # once per attempt, refused o
   identified the registrable domain; without it, or when the domain is itself a public suffix (`co.uk`), only
   that exact domain is blocked.
 - **CAPTCHA**: Cloudflare Turnstile siteverify with `NAI_SECURITY_TURNSTILE_SECRET_KEY` from settings (never the
-  database), a timeout (`NAI_SECURITY_CAPTCHA_TIMEOUT`, recommended 10 s) and `NAI_SECURITY_CAPTCHA_RETRIES` retries only on network errors, 5xx and
+  database), a timeout (`NAI_SECURITY_CAPTCHA_TIMEOUT`) and `NAI_SECURITY_CAPTCHA_RETRIES` retries only on network errors, 5xx and
   `internal-error`, under one idempotency key. A visitor's failure logs `CAPTCHA_FAIL` and counts toward the IP
   auto-blocker. A provider outage fails closed unless `captcha_fail_open`. Our own configuration errors (missing
   or invalid secret, `bad-request`, an HTTP 4xx, a provider that raises) always fail closed, are logged as errors
-  and are never logged as `CAPTCHA_FAIL`. `NAI_SECURITY_CAPTCHA_HOSTNAMES` (a comma list in `.env`, exact match, empty =
+  and are never logged as `CAPTCHA_FAIL`. `NAI_SECURITY_CAPTCHA_HOSTNAMES` (exact match, empty =
   any site) limits which sites' tokens count; `NAI_SECURITY_CAPTCHA_PROVIDER=turnstile`, `altcha`, or a
   dotted path to your own class with a `verify(token, ip)` method.
 - **ALTCHA** (`NAI_SECURITY_CAPTCHA_PROVIDER=altcha`, `pip install nai-security[altcha]`): a self-hosted
@@ -320,7 +211,7 @@ record_signup_attempt(email, ip, success=created)  # once per attempt, refused o
   `example.com/.net/.org` and anything under `.test`, `.example`, `.invalid`, `.localhost` (RFC 2606/6761).
   `mx_check_enabled` also refuses domains with no mail server or a Null MX (RFC 7505); it needs
   `pip install nai-security[dns]`, caches for `NAI_SECURITY_MX_CACHE_SECONDS` and lets the address through on a
-  DNS timeout (`NAI_SECURITY_MX_TIMEOUT`, recommended 2 s).
+  DNS timeout (`NAI_SECURITY_MX_TIMEOUT`).
 
 ## Automated Account Response
 
@@ -330,9 +221,9 @@ what would happen and changes nothing.
 
 - **Signals** (`NAI_SECURITY_RISK_SIGNALS` lists the dotted paths, each a function
   `(context) -> (points, reason) | None`; `NAI_SECURITY_RISK_POINTS` is a JSON object that must hold all 8 point
-  names; recommended values in brackets): email domain blocked (50), domain cannot receive mail (30, +40 if the
-  account is verified anyway), signed up during a domain velocity trip (30), logins from `risk_country_count`
-  countries in `risk_country_hours` (30), suspicious logins (15 each, max 45), CAPTCHA failures from the signup IP (20).
+  names): email domain blocked, domain cannot receive mail (more if the account is verified anyway), signed up during a
+  domain velocity trip, logins from `risk_country_count` countries in `risk_country_hours`, suspicious logins (each, up
+  to a cap), CAPTCHA failures from the signup IP.
 - **Actions**: from `risk_alert_score` (40) an `ACCOUNT_FLAGGED` log and a notification; from `risk_lock_score`
   (80) `is_active=False`, the sessions recorded in Login History deleted, and `ACCOUNT_AUTO_LOCKED`. Both scores
   must be at least 1. Django's `ModelBackend` rejects an inactive user on their next request, so session logins
@@ -464,6 +355,18 @@ Agents also probe MCP servers, model APIs and WSUS. If your site serves none of 
 
 Indicators come from [ThreatDefence/agentic-attack-detections](https://github.com/ThreatDefence/agentic-attack-detections)
 (MIT) and are refreshed with each release.
+
+## Private Pages and Cloudflare
+
+Off until you fill it in, under **Security Settings → Cloudflare: Private Pages and Origin**:
+
+- **Private pages:** list your admin, API docs and schema paths. Only people signed in through your Cloudflare Access team
+  can open them. The server checks the signed token itself, so a request sent straight to it is refused too.
+- **Cloudflare only:** refuse every request that did not come through your own Cloudflare zone.
+- **Check it from outside:** `python manage.py check_endpoints https://example.com --private /docs/ --public /health/`
+  fails when a private page is open or a public one is not.
+
+Setup, step by step: [Configuration → Cloudflare](https://nematiai.github.io/nai-security/Configuration/#cloudflare-private-pages-and-origin).
 
 ## Axes Integration
 
@@ -609,13 +512,11 @@ page in [`wiki/upgrading/`](https://github.com/nematiai/nai-security/tree/produc
 listed in [`wiki/Upgrading.md`](https://github.com/nematiai/nai-security/blob/production/wiki/Upgrading.md)
 and published at [Upgrading](https://nematiai.github.io/nai-security/Upgrading/). Read them before every upgrade.
 
-**Next release (unreleased, a major version): AI attack agent detection is on after `migrate`.** A request
-carrying an agent's fingerprint gets 403 and its IP is blocked at once. No setting changes. Untick
-`agentic_auto_block` to refuse without blocking, or `agentic_detection_enabled` to turn detection off. See
-[AI Attack Agents](#ai-attack-agents).
+**4.0.0: AI attack agent detection is on after `migrate`.** Untick `agentic_auto_block` to refuse without blocking, or
+`agentic_detection_enabled` to turn it off. See [AI Attack Agents](#ai-attack-agents).
 
-**From 3.0.0, every setting is required.** A missing key stops Django at startup; the
-[`.env` block](#configuration-required) lists them all, and [3.0.0](https://github.com/nematiai/nai-security/blob/production/wiki/upgrading/3.0.0.md)
+**From 3.0.0, every setting is required.** A missing key stops Django at startup; see
+[Configuration](#configuration-required), and [3.0.0](https://github.com/nematiai/nai-security/blob/production/wiki/upgrading/3.0.0.md)
 has the checklist.
 
 ## Testing
@@ -634,16 +535,6 @@ the plain `pytest` run skips it. To run it alone:
 ```bash
 PYTHONPATH=. uv run pytest --ds=tests.allauth.settings tests/allauth
 ```
-
-## Releasing
-
-`make release` is the only way a version is set and published, and only the maintainer runs it, from their own
-terminal: the release commands refuse a run without an interactive terminal (scripts, CI, agents). It first
-runs `uv sync --all-extras --frozen`, so `.venv` is created or updated from `uv.lock` without changing it. It asks for the version first (you type it),
-refuses uncommitted changes or a version already on PyPI, then asks before each step: upgrade notes, tests,
-build, git commit and tag, push, PyPI upload. The PyPI token is `PYPI_TOKEN` in `../env/pip` (the `.env`
-inside it when it is a folder), set by `NAI_RELEASE_ENV_FILE` at the top of the Makefile; the repo's own
-`.env` is not read. `make check` verifies the token without releasing.
 
 ## License
 

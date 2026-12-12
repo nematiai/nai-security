@@ -41,6 +41,28 @@ def check_trusted_proxy_depth(app_configs, **kwargs):
 
 
 @register(Tags.security, deploy=True)
+def check_access_dependency(app_configs, **kwargs):
+    from .checks_signup import _settings_row
+
+    row = _settings_row()
+    if not row or not row.private_paths:
+        return []
+    try:
+        import cryptography  # noqa: F401
+        import jwt  # noqa: F401
+    except ImportError:
+        return [
+            Warning(
+                "private_paths is set but PyJWT or cryptography is not installed.",
+                hint="No Cloudflare Access token can be checked, so every private page answers 503. "
+                "Install nai-security[access].",
+                id="nai_security.W028",
+            )
+        ]
+    return []
+
+
+@register(Tags.security, deploy=True)
 def check_geoip_database(app_configs, **kwargs):
     from .checks_signup import _settings_row
     from .utils import resolve_geoip_db_path

@@ -24,6 +24,7 @@ class SecuritySettings(SecuritySettingsFields):
         return "Security Settings"
 
     def clean(self):
+        super().clean()
         errors = {}
         if self.axes_attempt_expiry_enabled and self.axes_cooloff_minutes == 0:
             errors['axes_attempt_expiry_enabled'] = "Attempt expiry requires cooloff time > 0 minutes."

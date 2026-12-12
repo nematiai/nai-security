@@ -32,7 +32,7 @@ IPv6 `/64` grouping, alerts now sent, 429 headers), and every new defence stays 
 pip install "nai-security[all]"
 ```
 
-Every setting is required: copy the `.env` block from the README (*Configuration (required)*), then:
+Every setting is required; [[Configuration]] lists each key and its format. Set them, then:
 
 ```python
 # settings.py
