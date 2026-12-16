@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+**Scrapers kept off pages; injection signatures read every part of a request and cover eight more attack classes; five more deploy checks.** Migration `0020`. No new required setting; every new rule starts off.
+
+- Signatures now match the path, every header (not only `User-Agent` and `Referer`), cookie names, every value of a repeated form field (only the last was read), upload file names, and the body: JSON key by key and value by value after decoding (`\u0027` is a quote), XML with its entities decoded, any other text as it is, and JSON under any `Content-Type`. Binary bodies are not read. The body is read through `request.body`, so the view gets the same bytes; one over `DATA_UPLOAD_MAX_MEMORY_SIZE` is left for Django to refuse.
+- `NAI_SECURITY_SIGNATURE_MAX_BYTES` is now the size of overlapping slices the whole request is scanned in. It used to be how much of each value was read, so a payload after that many characters of padding passed unseen.
+- Values are matched one at a time, so two harmless values never add up to a match.
+- Fixed: a value full of `{{`, `/*` or `from x where` made the scan backtrack quadratically; every pattern now runs in linear time. A 2 MB JSON body takes a few hundredths of a second, and a body built to slow the scan down a fraction of a second.
+- `W029`: the project's own code builds SQL from text (an f-string, `%`, `+` or `.format()` passed to `raw()`, `execute()`, `executemany()` or `RawSQL`, or SQL given to `QuerySet.extra()`), with each file and line. Tests, migrations and installed packages are skipped; end a reviewed line with `# nosec` to leave it out.
+- New signature classes: `PATH_TRAVERSAL` (three `../` steps, `../.env`, encoded dots, `/etc/passwd`, `/proc/self/`, `win.ini`), `LOG4SHELL` (`${jndi:` and nested lookups), `SHELLSHOCK`, `COMMAND_INJECTION` (reverse shells, `$(id)`, `; whoami;`), `SSRF_METADATA` (cloud metadata addresses, `gopher://`, `file:///etc`), `OAST_CALLBACK` (interactsh, Burp Collaborator and DNS-log domains), `XSS` (`<script`, event handlers inside a tag, `javascript:`) and `NULL_BYTE`. Ordinary text that looks close (`../../components`, `${HOME}`, `$(date)`, "JavaScript: the basics") does not match.
+- `signature_exempt_paths`: prefixes the signatures never scan, for endpoints that take attack text on purpose.
+- Scrapers, on pages only (paths in `scraper_exempt_paths` are skipped): `block_scraper_tools` refuses HTTP libraries, command-line tools, headless browsers, site copiers and requests with no user agent (`SCRAPER_BLOCK`); `block_hosting_pages` holds cloud-hosting traffic site-wide, passing search engines inside their published ranges, link previews, uptime monitors and signed-in users (`HOSTING_BLOCK`; needs `verify_crawlers`); `page_views_per_minute` holds an address over the limit (`PAGE_FLOOD`, logged once a minute). Held means a Turnstile challenge when its keys are set, else 403 or 429.
+- Fixed: `/` in `hosting_blocked_paths` or as a `RateLimitRule` prefix matched only the home page; it now covers every path.
+- Fixed: GPTBot, ClaudeBot, CCBot, Bytespider and ChatGPT-User added by `sync_bad_bots` stayed blocked whatever `block_ai_training` and `block_ai_assistants` said, unless `sync_ai_crawlers` was on. They now follow the switches: with the defaults ChatGPT-User, an assistant fetching a page for a person, is allowed again.
+- Fixed: `sync_bad_bots` raised on a pattern an operator had already added by hand; that row is now left as it is.
+- `W030`: `AUTH_PASSWORD_VALIDATORS` empty. `W031`: `CSRF_TRUSTED_ORIGINS` trusts a plain-http public origin or a top-level wildcard. `W032`: `SECURE_PROXY_SSL_HEADER` without a trusted proxy. `W033`: a scraper rule without `scraper_exempt_paths`. `W034`: `block_hosting_pages` without the ASN database.
+
+**Upgrade note:** in the project that installs nai-security, run `python manage.py migrate nai_security`. With `signature_blocking_enabled` on, look at a few days of `SIGNATURE_MATCH` rows first, or turn it off for a few days: JSON bodies and headers that were never read before are now matched, by more rules. Before turning a scraper rule on, list your API, webhook and app paths in `scraper_exempt_paths`.
+
 ## 2026-12-12
 
 **4.1.0 — Private pages behind Cloudflare Access, checked on the server too; requests that skip Cloudflare refused; a command that checks endpoints from outside.** Migration `0019`. No new required setting; everything new starts empty and off.

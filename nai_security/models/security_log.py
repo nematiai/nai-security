@@ -38,6 +38,8 @@ class SecurityLog(models.Model):
         ('PRIVATE_PATH', 'Private Page Without Cloudflare Access'),
         ('PRIVATE_PATH_CROSS_SITE', 'Private Page Requested by Another Site'),
         ('ORIGIN_BYPASS', 'Request That Skipped Cloudflare'),
+        ('SCRAPER_BLOCK', 'Scraping Tool on a Page'),
+        ('PAGE_FLOOD', 'Too Many Pages From One Address'),
     ]
 
     SEVERITY_CHOICES = [

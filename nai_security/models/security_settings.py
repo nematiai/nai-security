@@ -30,6 +30,11 @@ class SecuritySettings(SecuritySettingsFields):
             errors['axes_attempt_expiry_enabled'] = "Attempt expiry requires cooloff time > 0 minutes."
         if self.risk_lock_score < self.risk_alert_score:
             errors['risk_lock_score'] = "The lock score cannot be below the alert score."
+        if self.block_hosting_pages and not self.verify_crawlers:
+            errors['block_hosting_pages'] = (
+                "Turn on verify_crawlers first: without the published ranges, search engines that crawl from "
+                "cloud networks (Bingbot from Azure) are held too."
+            )
         if errors:
             raise ValidationError(errors)
 

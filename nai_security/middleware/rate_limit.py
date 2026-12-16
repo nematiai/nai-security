@@ -9,7 +9,7 @@ from ..block_counts import RULE_KEY, increment_block_count
 from ..cache import hit
 from ..models import RateLimitRule, SecurityLog
 from ..networks import ip_group
-from ..paths import _normalize, exempt_path_matcher
+from ..paths import _normalize, exempt_path_matcher, under
 from ..utils import get_client_ip, is_local_request
 from ..windows import sliding, window_key
 from .lookups import get_user_exemption, is_ip_whitelisted
@@ -71,7 +71,7 @@ class RateLimitLoggingMiddleware:
 
         path = _normalize(request.path)
         for rule in rules:
-            if rule.method in ('ALL', request.method) and (path == rule.prefix or path.startswith(rule.prefix + '/')):
+            if rule.method in ('ALL', request.method) and under(path, rule.prefix):
                 return rule
         return None
 

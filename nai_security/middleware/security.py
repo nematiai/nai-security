@@ -21,7 +21,8 @@ class SecurityMiddleware:
     """
     Checks, in order: middleware.origin (came through Cloudflare, private pages), whitelisted IPs,
     whitelisted users, blocked IPs, then middleware.checks.screen
-    (honeypot, crawler claims, user agents, dangerous paths, signatures, countries).
+    (honeypot, crawler claims, scraper tools, user agents, dangerous paths, signatures, scraper holds,
+    countries).
 
     MUST be placed AFTER django.contrib.auth.middleware.AuthenticationMiddleware
     in MIDDLEWARE settings. Raises ImproperlyConfigured on startup if misordered.

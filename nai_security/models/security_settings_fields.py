@@ -6,6 +6,7 @@ from .security_settings_cloudflare import SecuritySettingsCloudflare
 from .security_settings_ext import SecuritySettingsV24
 from .security_settings_response import SecuritySettingsResponse
 from .security_settings_signup import SecuritySettingsSignup
+from .security_settings_v42 import SecuritySettingsV42
 
 
 class SecuritySettingsFields(
@@ -14,6 +15,7 @@ class SecuritySettingsFields(
     SecuritySettingsResponse,
     SecuritySettingsSignup,
     SecuritySettingsV24,
+    SecuritySettingsV42,
 ):
     """All SecuritySettings columns, in the order the table always had: the mixins' first, then these."""
 

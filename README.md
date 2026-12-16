@@ -18,12 +18,13 @@ Django security package: IP, network, country, email and user-agent blocking, ra
 - **Domain Blocking** - Helpers + admin lists for disposable/spam domains
 - **User Agent Blocking** - Block bots, scrapers, attack tools
 - **Header Stripping** - Remove `Server`, `X-Powered-By` and similar so scanners cannot fingerprint the stack
-- **Injection Signatures** - Match requests against SQLi, NoSQL, GraphQL, LDAP, XPath, SSTI, XXE and HQL patterns across query string, form body, cookies, User-Agent and Referer. **Log-only by default**
+- **Injection Signatures** - Match requests against SQLi, NoSQL, GraphQL, LDAP, XPath, SSTI, XXE, HQL, path traversal, Log4Shell, Shellshock, command injection, cloud-metadata SSRF, attack-tool callbacks, XSS and null-byte patterns across the path, query string, every header, cookies, form fields, upload file names and JSON, XML or text bodies, with no length past which a payload hides. **Log-only by default**
 - **Passive Response Scan** - Opt-in inspection of *our own* responses for internal IPs, database errors, stack traces, key material, secrets in HTML comments and missing security headers
-- **Deploy Checks** - `manage.py check --deploy` flags exposure Django's own checks miss (dangerous routes, default admin prefix, Django-served static, `ALLOWED_HOSTS = ['*']`, open CORS, a zero or bogus proxy count, an unreadable GeoIP database, a `robots.txt` that maps your secrets, request limits turned off, a weak first password hasher, SameSite `None` cookies, `USE_X_FORWARDED_HOST` without a trusted proxy)
+- **Deploy Checks** - `manage.py check --deploy` flags exposure Django's own checks miss (dangerous routes, default admin prefix, Django-served static, `ALLOWED_HOSTS = ['*']`, open CORS, a zero or bogus proxy count, an unreadable GeoIP database, a `robots.txt` that maps your secrets, request limits turned off, a weak first password hasher, SameSite `None` cookies, `USE_X_FORWARDED_HOST` or `SECURE_PROXY_SSL_HEADER` without a trusted proxy, SQL built from text, no password validators, loose CSRF trusted origins, scraper rules without exempt API paths)
 - **Path Blocking** - Reject scanner probes for dotfiles (`/.git`, `/.env`, `/.ssh`), leak paths (`/server-status`, `/phpinfo`) and leftover files by extension (`.bak`, `.sql`, `.log`, `.php`), keeping `/.well-known/` reachable
 - **Rate Limiting** - Enforces admin-configured `RateLimitRule` path limits per IP, user or API key, fixed or sliding window, with `Retry-After`
 - **Network Blocks & Feeds** - CIDR blocks, IPv6 `/64` grouping, opt-in Spamhaus DROP and Tor exit lists behind a feed guard
+- **Scrapers** - Pages refused to HTTP libraries, headless browsers and site copiers; cloud-hosting traffic and page floods held behind Turnstile, with search engines, link previews and your API paths left alone
 - **Crawler Checks** - AI crawlers blocked by purpose (training / search / assistant), fake Googlebot/Bingbot/GPTBot/ClaudeBot caught by published IP ranges
 - **Login Attacks** - Credential-stuffing detection, Have I Been Pwned password check, hosting-network flags (GeoLite2-ASN)
 - **Honeypots** - Decoy paths and a hidden form field

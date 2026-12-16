@@ -81,3 +81,64 @@ def check_forwarded_host(app_configs, **kwargs):
             id='nai_security.W026',
         )
     ]
+
+
+@register(Tags.security, deploy=True)
+def check_password_validators(app_configs, **kwargs):
+    if settings.AUTH_PASSWORD_VALIDATORS:
+        return []
+    return [
+        Warning(
+            "AUTH_PASSWORD_VALIDATORS is empty, so any password is accepted, one character long included.",
+            hint="Django's default is an empty list; startproject fills it in. Add at least "
+            "MinimumLengthValidator and CommonPasswordValidator. django-allauth checks passwords with them too.",
+            id='nai_security.W030',
+        )
+    ]
+
+
+LOCAL_HOSTS = ('localhost', '127.0.0.1', '[::1]')
+
+
+def _loose_origin(origin: str) -> bool:
+    """Plain http to a public host, or a wildcard as wide as a top-level domain."""
+    scheme, _, host = origin.partition('://')
+    host = host.split('/', 1)[0].rsplit(':', 1)[0] if not host.startswith('[') else host.split(']', 1)[0] + ']'
+    if scheme == 'http' and host not in LOCAL_HOSTS and not host.endswith('.localhost'):
+        return True
+    return host == '*' or (host.startswith('*.') and '.' not in host[2:])
+
+
+@register(Tags.security, deploy=True)
+def check_csrf_trusted_origins(app_configs, **kwargs):
+    loose = [origin for origin in settings.CSRF_TRUSTED_ORIGINS if _loose_origin(origin)]
+    if not loose:
+        return []
+    return [
+        Warning(
+            f"CSRF_TRUSTED_ORIGINS trusts {', '.join(loose)}.",
+            hint="A page served over plain http can be altered on the way to the visitor, and a wildcard as "
+            "wide as a top-level domain trusts every site under it: either can then post forms as the "
+            "signed-in user. List the https origins you serve.",
+            id='nai_security.W031',
+        )
+    ]
+
+
+@register(Tags.security, deploy=True)
+def check_proxy_ssl_header(app_configs, **kwargs):
+    from .proxy import approved_proxies
+    from .utils import trusted_proxy_depth
+
+    if not settings.SECURE_PROXY_SSL_HEADER or (trusted_proxy_depth() and approved_proxies()):
+        return []
+    return [
+        Warning(
+            'SECURE_PROXY_SSL_HEADER is set but no trusted reverse proxy is configured.',
+            hint="Django then believes the client's own header that the request came over https, unless a "
+            "proxy always overwrites it: secure-only cookies and the https redirect can be bypassed on a "
+            "direct request. Set NAI_SECURITY_TRUST_PROXY_HEADERS and NAI_SECURITY_APPROVED_PROXIES for the "
+            "proxy that sets it, or remove the setting.",
+            id='nai_security.W032',
+        )
+    ]

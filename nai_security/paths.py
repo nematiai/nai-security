@@ -54,6 +54,11 @@ def _normalize(path: str) -> str:
     return posixpath.normpath(_REPEATED_SLASHES.sub("/", path)).lower()
 
 
+def under(path: str, prefix: str) -> bool:
+    """path is prefix or below it; both normalized. "/" covers every path."""
+    return prefix == "/" or path == prefix or path.startswith(prefix + "/")
+
+
 def is_dangerous_path(path: str) -> bool:
     if not path:
         return False

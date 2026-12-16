@@ -33,9 +33,13 @@ from .checks_perimeter import (  # noqa: F401
     check_geoip_database,
     check_trusted_proxy_depth,
 )
+from .checks_scrapers import check_scraper_rules  # noqa: F401
 from .checks_settings import (  # noqa: F401
+    check_csrf_trusted_origins,
     check_forwarded_host,
     check_password_hasher,
+    check_password_validators,
+    check_proxy_ssl_header,
     check_samesite_cookies,
     check_upload_limits,
 )
@@ -45,6 +49,7 @@ from .checks_signup import (  # noqa: F401
     check_mx_dependency,
     check_notification_channel,
 )
+from .checks_sql import check_hand_built_sql  # noqa: F401
 from .paths import is_dangerous_path
 
 DEFAULT_ADMIN_ROUTES = ("admin/", "django-admin/")

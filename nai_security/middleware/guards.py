@@ -4,7 +4,7 @@ from ..asn import get_asn, is_hosting_ip
 from ..crawlers import claimed_crawler
 from ..honeypot import prefixes
 from ..networks import crawler_index
-from ..paths import _normalize
+from ..paths import _normalize, under
 
 
 def fake_crawler(row, ip_address: str, user_agent: str):
@@ -25,7 +25,7 @@ def hosting_network(row, request, ip_address: str):
     if not row.hosting_blocked_paths:
         return None
     path = _normalize(request.path)
-    if not any(path == p or path.startswith(p + '/') for p in prefixes(row.hosting_blocked_paths)):
+    if not any(under(path, p) for p in prefixes(row.hosting_blocked_paths)):
         return None
     if not is_hosting_ip(ip_address):
         return None

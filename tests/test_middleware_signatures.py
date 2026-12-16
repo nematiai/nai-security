@@ -43,3 +43,10 @@ class SignatureDetectionTest(SecurityMiddlewareBaseTest):
         request = self._make_request(path='/health/?q=1+UNION+SELECT+pw')
         self.assertEqual(self.middleware(request).status_code, 200)
         self.assertFalse(SecurityLog.objects.filter(action='SIGNATURE_MATCH').exists())
+
+    def test_signature_exempt_paths_are_not_scanned(self):
+        _set(signature_blocking_enabled=True, signature_exempt_paths='/api/v1/tests/\n')
+        self.assertEqual(
+            self.middleware(self._make_request(path='/api/v1/tests/run?q=1+UNION+SELECT+pw')).status_code, 200
+        )
+        self.assertEqual(self.middleware(self._make_request(path='/api/v1/other?q=1+UNION+SELECT+pw')).status_code, 403)

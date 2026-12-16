@@ -46,7 +46,7 @@ Never commit that `.env`.
 | `NAI_SECURITY_WHITELIST_CACHE_SECONDS` | `int` | How long a `WhitelistedIP` / `WhitelistedUser` lookup is cached; saving or deleting a row clears it at once |
 | `NAI_SECURITY_GEOIP_CACHE_SECONDS` | `int` | How long a GeoIP country or ASN lookup (or its miss) is cached |
 | `NAI_SECURITY_NETWORK_INDEX_MAX_AGE` | `int` | Seconds each process keeps its blocked-network and crawler-range index before rebuilding it, even with no change |
-| `NAI_SECURITY_SIGNATURE_MAX_BYTES` | `int` | Characters of each request value (query string, form field, cookie, User-Agent, Referer) the injection signatures scan |
+| `NAI_SECURITY_SIGNATURE_MAX_BYTES` | `int` | Size of the slices the injection signatures scan a request in, in characters. Slices overlap by half, so the whole request is read and a payload up to half a slice long is always found; a larger value means fewer, longer searches |
 | `NAI_SECURITY_PASSIVE_MAX_BYTES` | `int` | Bytes of each response body `PassiveScanMiddleware` reads |
 | `NAI_SECURITY_UA_REGEX_MAX_LENGTH` | `int` | Characters of the User-Agent a `regex` `BlockedUserAgent` pattern is matched against |
 | `NAI_SECURITY_HONEYPOT_FIELD` | `str` | Hidden honeypot field name |
@@ -267,6 +267,12 @@ python manage.py check --deploy
 | `nai_security.W026` | `USE_X_FORWARDED_HOST` is on without `NAI_SECURITY_TRUST_PROXY_HEADERS` and `NAI_SECURITY_APPROVED_PROXIES`, so the client controls the Host |
 | `nai_security.W027` | `captcha_enabled` with `NAI_SECURITY_CAPTCHA_PROVIDER = 'altcha'` but the `altcha` package is not installed |
 | `nai_security.W028` | `private_paths` is set without PyJWT or cryptography (`nai-security[access]`), so every private page answers 503 |
+| `nai_security.W029` | The project's own code builds SQL from text — an f-string, `%`, `+` or `.format()` passed to `raw()`, `execute()`, `executemany()` or `RawSQL`, or SQL given to `QuerySet.extra()`. Lists each file and line; tests, migrations and installed packages are skipped, and a line ending in `# nosec` is left out after review |
+| `nai_security.W030` | `AUTH_PASSWORD_VALIDATORS` is empty (Django's default), so any password is accepted, one character long included |
+| `nai_security.W031` | `CSRF_TRUSTED_ORIGINS` trusts a plain `http://` origin other than localhost, or a wildcard as wide as a top-level domain (`https://*.com`) |
+| `nai_security.W032` | `SECURE_PROXY_SSL_HEADER` is set without `NAI_SECURITY_TRUST_PROXY_HEADERS` and `NAI_SECURITY_APPROVED_PROXIES`, so a direct request can claim https |
+| `nai_security.W033` | A scraper rule is on but `scraper_exempt_paths` is empty: API clients, webhooks and the mobile app are judged as page visitors |
+| `nai_security.W034` | `block_hosting_pages` is on but `NAI_SECURITY_GEOIP_ASN_PATH` is empty, so the rule holds nothing |
 
 `W005` and `W006` do inspect settings, but ones Django's own checks miss: `security.W020` fires only
 when `ALLOWED_HOSTS` is **empty**, so `['*']` — the configuration that actually enables host-header
@@ -297,13 +303,15 @@ python manage.py check --deploy --fail-level WARNING
 
 ## Injection signatures
 
-Every request is matched against thirteen patterns across five surfaces — query string, form body,
-cookies, `User-Agent`, `Referer`:
-
-| Class | Rule ids |
-| --- | --- |
-| SQL injection | `SQLI_UNION` `SQLI_BOOLEAN` `SQLI_STACKED` `SQLI_TIME` `SQLI_ERROR` `SQLI_INLINE_COMMENT` |
-| Other injection | `NOSQL_OPERATOR` `GRAPHQL_INTROSPECTION` `LDAP_INJECTION` `XPATH_INJECTION` `SSTI_TEMPLATE` `XXE_ENTITY` `HQL_INJECTION` |
+Every request is matched against SQL (union, boolean, stacked, time, error, inline comment), NoSQL, GraphQL
+introspection, LDAP, XPath, template (SSTI), XXE, HQL, path traversal, Log4Shell, Shellshock, command
+injection, cloud-metadata SSRF, attack-tool callback domains (`oast.*`, `oastify.com`, `interact.sh`...), XSS
+and null-byte patterns, across every part a view can read: the path, the
+query string, every header, cookie names and values, form field names and values (each value of a repeated
+field), upload file names, and the body. A JSON body is matched key by key and value by value after
+decoding, so `\u0027` is a quote again; an XML body is matched with its entities (`&apos;`) decoded too; any
+other text body is matched as it is, and parsed as JSON when it is JSON whatever its `Content-Type`. Binary
+bodies (`image/`, `audio/`, `video/`, `font/`, `application/octet-stream`, PDF, ZIP, gzip) are not read.
 
 Percent-encoding is decoded up to three times and inline `/* */` comments are stripped before
 matching, so the usual obfuscations do not hide a payload.
@@ -313,8 +321,17 @@ matching, so the usual obfuscations do not hide a payload.
 `signature_blocking_enabled` once you have confirmed your own traffic does not match; the search box
 of a site about databases will.
 
-Non-form request bodies are **not** read — buffering a JSON or upload body on every request is a cost
-the perimeter refuses to pay by default.
+A body is read through `request.body`, which Django keeps, so the view reads the same bytes. A body over
+`DATA_UPLOAD_MAX_MEMORY_SIZE` is not read: Django refuses it with a 400 as soon as the view reads it. With
+that limit set to `None` (`W023`) any body is read, as the view would read it. Each value is matched on its
+own, so two harmless values never add up to a match, and the scan runs in slices of
+`NAI_SECURITY_SIGNATURE_MAX_BYTES` that overlap by half, so padding never pushes a payload out of reach.
+An ordinary 2 MB JSON body takes a few hundredths of a second; one packed with the characters the rules
+look for, a few tenths.
+
+`signature_exempt_paths` (one prefix a line) is never scanned: an endpoint that takes attack text on
+purpose, such as the inputs of a security-testing product or a code editor's save, would otherwise match
+on every request.
 
 ## Passive response scan
 
@@ -393,8 +410,9 @@ expected; entries covering a whitelisted IP or approved proxy are dropped. Each 
 ## Crawlers
 
 `sync_ai_crawlers` imports the ai-robots-txt list (MIT) and sorts it by purpose: `block_ai_training` (default
-on), `block_ai_search`, `block_ai_assistants` decide which of those rows are active. Names `sync_bad_bots` added
-(GPTBot, ClaudeBot, ChatGPT-User, …) move under these toggles too. Rows you created are never changed.
+on), `block_ai_search`, `block_ai_assistants` decide which of those rows are active. The AI names `sync_bad_bots`
+adds (GPTBot, ClaudeBot, CCBot, Bytespider: training; ChatGPT-User: assistant) follow the same toggles, with or
+without `sync_ai_crawlers`. Rows you created are never changed.
 `verify_crawlers` downloads the published IP ranges of Googlebot, Bingbot, Applebot, OpenAI and
 Anthropic crawlers; a request claiming one of them from outside its ranges gets 403 (`FAKE_CRAWLER`), and a
 verified crawler is never auto-blocked.
@@ -409,7 +427,34 @@ verified crawler is never auto-blocked.
   for your app to prompt a change. `nai_security.pwned.PwnedPasswordValidator` in `AUTH_PASSWORD_VALIDATORS`
   refuses a breached password at signup and change. The API being down never blocks a login.
 - `flag_hosting_logins` marks logins from hosting networks suspicious; `hosting_blocked_paths` (one prefix a
-  line) refuses hosting traffic on those paths. Both need the ASN database at `NAI_SECURITY_GEOIP_ASN_PATH`.
+  line) refuses hosting traffic on those paths; `/` covers the whole site. Both need the ASN database at
+  `NAI_SECURITY_GEOIP_ASN_PATH`.
+
+## Scrapers
+
+Rules for pages, all off until turned on. List `scraper_exempt_paths` first: one prefix a line for what
+servers and apps call (`/api/`, `/_allauth/`, webhooks, health checks). Those paths are never judged by the
+rules below, because API clients and mobile apps use the same libraries scrapers do (`W033`).
+
+- `block_scraper_tools`: 403 `SCRAPER_BLOCK` for HTTP libraries and command-line tools (python-requests,
+  aiohttp, httpx, curl, wget, Go, Java, okhttp, Node, axios, Guzzle, Ruby, Postman...), headless browsers
+  (HeadlessChrome, PhantomJS), site copiers (HTTrack, SiteSucker...) and requests with no user agent. Not a
+  hostile action: it never blocks the IP.
+- `block_hosting_pages`: page requests from cloud-hosting networks (`NAI_SECURITY_HOSTING_ASNS`) are held,
+  logged as `HOSTING_BLOCK`. A search engine inside its published ranges passes, so the admin refuses this
+  without `verify_crawlers`; link previews (Slack, Discord, Telegram, WhatsApp, Facebook, X, LinkedIn...) and
+  uptime monitors pass by user agent; a signed-in user is never held. Needs GeoLite2-ASN (`W034`).
+- `page_views_per_minute` (0 = off): an address (an IPv6 `/64`) loading more pages than this in one minute is
+  held for the rest of that minute, logged once as `PAGE_FLOOD`. Verified search engines are not counted.
+
+Held means a Turnstile challenge when `NAI_SECURITY_TURNSTILE_SITE_KEY` and `_SECRET_KEY` are set: a person
+on a VPN solves it once and browses for `NAI_SECURITY_CHALLENGE_PASS_MINUTES`; a scraper does not. Without
+the keys, a 403 for cloud traffic and a 429 with `Retry-After` for a flood.
+
+These rules see only what Django serves. Pages a separate frontend renders (Next.js, a CDN) need the same
+rules at the edge: Cloudflare's *Block AI bots* and a WAF rule on hosting networks. Do not turn on Cloudflare
+Bot Fight Mode for a site with an API or mobile app: it cannot be skipped per path and challenges their
+traffic too.
 
 ## AI attack agents
 
@@ -537,7 +582,7 @@ See [[Axes-Integration]].
 
 Use django-ratelimit decorators/middleware as usual — they are not replaced.
 
-`RateLimitLoggingMiddleware` does two things: it **enforces** the active `RateLimitRule` rows (per
+`RateLimitLoggingMiddleware` does two things (a rule for `/` covers every path): it **enforces** the active `RateLimitRule` rows (per
 client IP, signed-in user or header value, fixed or sliding window, longest matching path prefix wins,
 **429** past the limit) before the view runs, and it **logs** when `request.limited` is true after it. A request it denies never reaches the
 view, so django-ratelimit cannot count or 429 the same request a second time. Exempt paths, loopback

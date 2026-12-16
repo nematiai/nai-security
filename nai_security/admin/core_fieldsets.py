@@ -17,7 +17,7 @@ CORE_FIELDSETS = (
     (
         "Injection Signatures",
         {
-            "fields": ("signature_detection_enabled", "signature_blocking_enabled"),
+            "fields": ("signature_detection_enabled", "signature_blocking_enabled", "signature_exempt_paths"),
             "description": "Blocking off = log only. Watch SecurityLog for SIGNATURE_MATCH before turning it on.",
         },
     ),
@@ -89,6 +89,19 @@ CORE_FIELDSETS = (
                 "flag_hosting_logins",
                 "hosting_blocked_paths",
             ),
+        },
+    ),
+    (
+        "Scrapers",
+        {
+            "fields": (
+                "scraper_exempt_paths",
+                "block_scraper_tools",
+                "block_hosting_pages",
+                "page_views_per_minute",
+            ),
+            "description": "Pages only: list the paths servers and apps call first. Watch the HOSTING_BLOCK, "
+            "SCRAPER_BLOCK and PAGE_FLOOD rows in the security log after turning a rule on.",
         },
     ),
     (

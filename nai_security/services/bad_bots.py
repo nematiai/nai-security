@@ -1,4 +1,5 @@
-"""User-agent patterns BadBotSync seeds as BlockedUserAgent rows: (pattern, block_type, category, description)."""
+"""User-agent patterns BadBotSync seeds as BlockedUserAgent rows: (pattern, block_type, category, description).
+AI rows carry their purpose, so block_ai_training / _search / _assistants decide them as they do synced ones."""
 
 DEFAULT_BAD_BOTS = (
     ('AhrefsBot', 'contains', 'scraper', 'SEO scraper'),
@@ -16,10 +17,10 @@ DEFAULT_BAD_BOTS = (
     ('nmap', 'contains', 'attack', 'Network scanner'),
     ('libwww-perl', 'contains', 'bot', 'Generic bot'),
     ('Scrapy', 'contains', 'scraper', 'Web scraper'),
-    ('CCBot', 'contains', 'scraper', 'Common Crawl bot'),
-    ('Bytespider', 'contains', 'scraper', 'ByteDance spider'),
-    ('GPTBot', 'contains', 'scraper', 'OpenAI crawler'),
-    ('ClaudeBot', 'contains', 'scraper', 'Anthropic crawler'),
-    ('anthropic-ai', 'contains', 'scraper', 'Anthropic crawler'),
-    ('ChatGPT-User', 'contains', 'scraper', 'OpenAI crawler'),
+    ('CCBot', 'contains', 'ai_training', 'Common Crawl bot'),
+    ('Bytespider', 'contains', 'ai_training', 'ByteDance spider'),
+    ('GPTBot', 'contains', 'ai_training', 'OpenAI crawler'),
+    ('ClaudeBot', 'contains', 'ai_training', 'Anthropic crawler'),
+    ('anthropic-ai', 'contains', 'ai_training', 'Anthropic crawler'),
+    ('ChatGPT-User', 'contains', 'ai_assistant', 'OpenAI assistant fetching for a person'),
 )

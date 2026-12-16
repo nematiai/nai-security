@@ -103,7 +103,8 @@ class BadBotSync:
         if not settings.sync_bad_bots:
             return {'status': 'disabled', 'added': 0}
 
-        existing = set(BlockedUserAgent.objects.filter(is_auto_synced=True).values_list('pattern', flat=True))
+        # Every pattern, not only synced ones: pattern is unique, and an operator's row must stay theirs.
+        existing = set(BlockedUserAgent.objects.values_list('pattern', flat=True))
 
         added = 0
         for pattern, block_type, category, description in cls.DEFAULT_BAD_BOTS:
@@ -117,6 +118,15 @@ class BadBotSync:
                     is_auto_synced=True,
                 )
                 added += 1
+
+        # Rows seeded before their AI purpose was recorded take it now, then follow the AI switches.
+        for pattern, _, category, _ in cls.DEFAULT_BAD_BOTS:
+            BlockedUserAgent.objects.filter(is_auto_synced=True, pattern=pattern, category='scraper').exclude(
+                category=category
+            ).update(category=category)
+        from .crawler_feeds import apply_ai_policy
+
+        apply_ai_policy(settings)
 
         if added > 0:
             logger.info(f"Added {added} new bad bot patterns")

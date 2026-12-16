@@ -13,6 +13,7 @@ from ..signatures import scan_request
 from .countries import any_country_blocked, is_country_allowed, is_country_blocked
 from .guards import fake_crawler, hosting_network
 from .lookups import is_user_agent_blocked
+from .scrapers import on_paths, scraper_hold, scraper_tool
 
 # Refusals that mean hostile traffic: they escalate an AI page reader's IP and count as rotating probes.
 HOSTILE = frozenset({'USER_AGENT_BLOCK', 'PATH_BLOCK', 'SIGNATURE_MATCH', 'AGENTIC_ATTACK'})
@@ -34,7 +35,11 @@ def screen(request, settings, ip_address, exemption, log):
         return agent_refusal(request, settings, ip_address, exemption, log, rule)
 
     user_agent = request.META.get('HTTP_USER_AGENT', '')
-    denied = fake_crawler(settings, ip_address, user_agent) or hosting_network(settings, request, ip_address)
+    denied = (
+        fake_crawler(settings, ip_address, user_agent)
+        or hosting_network(settings, request, ip_address)
+        or scraper_tool(settings, request, user_agent)
+    )
     if denied:
         log(denied[0], denied[1])
         return HttpResponseForbidden("Access denied")
@@ -49,12 +54,16 @@ def screen(request, settings, ip_address, exemption, log):
             AutoBlocker.block_ip(ip_address, f"Leak-path probe: {request.path[:200]}")
         return HttpResponseForbidden("Access denied")
 
-    if settings.signature_detection_enabled:
+    if settings.signature_detection_enabled and not on_paths(settings.signature_exempt_paths, request.path):
         rule_id = scan_request(request)
         if rule_id:
             log('SIGNATURE_MATCH', rule_id)
             if settings.signature_blocking_enabled:
                 return HttpResponseForbidden("Access denied")
+
+    held = scraper_hold(request, settings, ip_address, user_agent, exemption, log)
+    if held is not None:
+        return held
 
     return None if exemption == 'geo_block' else country_refusal(settings, request.country_code, log)
 
