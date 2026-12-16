@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 2026-12-15
 
-**Scrapers kept off pages; injection signatures read every part of a request and cover eight more attack classes; five more deploy checks.** Migration `0020`. No new required setting; every new rule starts off.
+**4.2.0 — Scrapers kept off pages; injection signatures read every part of a request and cover eight more attack classes; five more deploy checks.** Migration `0020`. No new required setting; every new rule starts off.
 
 - Signatures now match the path, every header (not only `User-Agent` and `Referer`), cookie names, every value of a repeated form field (only the last was read), upload file names, and the body: JSON key by key and value by value after decoding (`\u0027` is a quote), XML with its entities decoded, any other text as it is, and JSON under any `Content-Type`. Binary bodies are not read. The body is read through `request.body`, so the view gets the same bytes; one over `DATA_UPLOAD_MAX_MEMORY_SIZE` is left for Django to refuse.
 - `NAI_SECURITY_SIGNATURE_MAX_BYTES` is now the size of overlapping slices the whole request is scanned in. It used to be how much of each value was read, so a payload after that many characters of padding passed unseen.
